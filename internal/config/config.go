@@ -226,6 +226,16 @@ func dataHome() (string, error) {
 	return filepath.Join(home, ".local", "share"), nil
 }
 
+// ExpandPath replaces a leading ~ in p with the user's home directory and
+// makes the result absolute. It does not touch the filesystem.
+func ExpandPath(p string) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("finding home directory: %w", err)
+	}
+	return expandPath(p, home)
+}
+
 // expandPath replaces a leading ~ with home and makes the path absolute.
 // Only "~" and "~/..." are expanded; "~user" forms are left alone.
 func expandPath(p, home string) (string, error) {

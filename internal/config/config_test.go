@@ -281,3 +281,14 @@ func TestExpandPath(t *testing.T) {
 		t.Errorf("expandPath(%q) = %q, want absolute path", "rel", got)
 	}
 }
+
+func TestExpandPathUsesUserHome(t *testing.T) {
+	home := fakeHome(t)
+	got, err := ExpandPath("~/agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(home, "agent"); got != want {
+		t.Errorf("ExpandPath(~/agent) = %q, want %q", got, want)
+	}
+}
