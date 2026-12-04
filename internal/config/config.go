@@ -197,10 +197,17 @@ func DetectAgentHome() (string, bool) {
 	return "", false
 }
 
+// ProjectsDir returns the folder under the agent home that holds one
+// transcript folder per working directory.
+func (c Config) ProjectsDir() string { return projectsDir(c.LocalCodingAgentDir) }
+
+// projectsDir returns agentHome's projects folder.
+func projectsDir(agentHome string) string { return filepath.Join(agentHome, "projects") }
+
 // ValidateAgentHome checks that dir contains a projects subdirectory, where
 // the coding agent keeps its transcripts.
 func ValidateAgentHome(dir string) error {
-	projects := filepath.Join(dir, "projects")
+	projects := projectsDir(dir)
 	info, err := os.Stat(projects)
 	switch {
 	case err == nil && info.IsDir():

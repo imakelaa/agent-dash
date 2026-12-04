@@ -208,7 +208,7 @@ func (c *cli) runDash(ctx context.Context, args []string) int {
 		"debug_events", cfg.DebugEvents)
 
 	if cfg.DebugEvents {
-		err = runDebugEvents(ctx, cfg, c.stderr)
+		err = runDebugEvents(ctx, cfg, logger, c.stderr)
 	} else {
 		err = runTUI(ctx, c.stdin, c.stdout)
 	}
@@ -301,16 +301,6 @@ func runTUI(ctx context.Context, stdin io.Reader, stdout io.Writer) error {
 		return nil // cancelled from outside (e.g. Ctrl-C signal): a clean exit
 	}
 	return err
-}
-
-// runDebugEvents streams normalized events to w until ctx is cancelled.
-// The event pipeline is not built yet, so for now it only reports what it
-// would watch.
-func runDebugEvents(ctx context.Context, cfg config.Config, w io.Writer) error {
-	fmt.Fprintf(w, "agent-dash: debug events for %s (agent home %s); press Ctrl-C to stop\n",
-		cfg.ProjectDir, cfg.LocalCodingAgentDir)
-	<-ctx.Done()
-	return nil
 }
 
 // parse parses args into fs. It reports done=true when the caller should
