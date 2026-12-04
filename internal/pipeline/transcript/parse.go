@@ -36,6 +36,9 @@ type record struct {
 	AITitle       string          `json:"aiTitle"`
 	CustomTitle   string          `json:"customTitle"`
 	DurationMs    int64           `json:"durationMs"`
+	// PreventedContinuation is set on stop_hook_summary records when a
+	// Stop hook blocked the agent.
+	PreventedContinuation bool `json:"preventedContinuation"`
 }
 
 // message is the API message inside user and assistant records. Content
@@ -82,9 +85,13 @@ type fileDiff struct {
 	added, removed int
 }
 
-// interruptPrefix starts the synthetic user message Claude Code writes when
-// the human stops the agent. It is not a prompt.
-const interruptPrefix = "[Request interrupted"
+// Synthetic user messages Claude Code writes when the human stops the
+// agent. They are interrupts, not prompts. The tool-use form is checked
+// first because it starts with the general one.
+const (
+	interruptPrefix        = "[Request interrupted"
+	interruptToolUsePrefix = "[Request interrupted by user for tool use"
+)
 
 // ParseLine translates one transcript line into events. Blank lines and
 // record types the parser does not know return no events and no error, so
@@ -112,12 +119,7 @@ func ParseLine(line []byte) ([]Event, error) {
 	case "user":
 		return parseUser(&rec, base)
 	case "system":
-		if rec.Subtype != "turn_duration" {
-			return nil, nil
-		}
-		base.Kind = KindTurnEnd
-		base.Duration = time.Duration(rec.DurationMs) * time.Millisecond
-		return []Event{base}, nil
+		return parseSystem(&rec, base), nil
 	case "ai-title", "custom-title":
 		// custom-title is a rename by the human; it arrives later than
 		// ai-title, so the last Title event seen wins.
@@ -128,6 +130,27 @@ func ParseLine(line []byte) ([]Event, error) {
 		return []Event{base}, nil
 	}
 	return nil, nil
+}
+
+// parseSystem emits TurnEnd for a turn's duration record, and Interrupt
+// for a Stop hook that blocked the agent or for killed background agents.
+// Other system records are ignored.
+func parseSystem(rec *record, base Event) []Event {
+	switch rec.Subtype {
+	case "turn_duration":
+		base.Kind = KindTurnEnd
+		base.Duration = time.Duration(rec.DurationMs) * time.Millisecond
+	case "stop_hook_summary":
+		if !rec.PreventedContinuation {
+			return nil
+		}
+		base.Kind, base.Cause = KindInterrupt, CauseStopHook
+	case "agents_killed":
+		base.Kind, base.Cause = KindInterrupt, CauseAgentsKilled
+	default:
+		return nil
+	}
+	return []Event{base}
 }
 
 // parseAssistant emits a ToolUse for each tool_use block, or an APIError
@@ -189,8 +212,13 @@ func parseUser(rec *record, base Event) ([]Event, error) {
 	if blocks != nil {
 		text = joinText(blocks)
 	}
-	if strings.HasPrefix(text, interruptPrefix) {
-		return nil, nil
+	switch {
+	case strings.HasPrefix(text, interruptToolUsePrefix):
+		base.Kind, base.Cause = KindInterrupt, CauseUserToolUse
+		return []Event{base}, nil
+	case strings.HasPrefix(text, interruptPrefix):
+		base.Kind, base.Cause = KindInterrupt, CauseUser
+		return []Event{base}, nil
 	}
 	base.Kind, base.Text = KindPrompt, text
 	return []Event{base}, nil

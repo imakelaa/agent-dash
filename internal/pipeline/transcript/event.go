@@ -21,6 +21,9 @@ const (
 	KindTitle
 	// KindAPIError is a failed request to the model API.
 	KindAPIError
+	// KindInterrupt is the agent being stopped before it finished; Cause
+	// says by what.
+	KindInterrupt
 )
 
 var kindNames = [...]string{
@@ -31,6 +34,7 @@ var kindNames = [...]string{
 	KindTurnEnd:    "TurnEnd",
 	KindTitle:      "Title",
 	KindAPIError:   "APIError",
+	KindInterrupt:  "Interrupt",
 }
 
 // String returns the kind's name, such as "ToolUse".
@@ -66,6 +70,40 @@ type Event struct {
 	Removed int
 
 	Duration time.Duration // TurnEnd: wall time of the turn
+
+	Cause Cause // Interrupt: what stopped the agent
+}
+
+// Cause says what interrupted an agent. The zero value is invalid.
+type Cause uint8
+
+// Interrupt causes.
+const (
+	// CauseUser is the human stopping the agent (Esc) while it was
+	// thinking or writing.
+	CauseUser Cause = iota + 1
+	// CauseUserToolUse is the human stopping the agent during a tool call,
+	// including rejecting a permission prompt.
+	CauseUserToolUse
+	// CauseStopHook is a Stop hook preventing the agent from continuing.
+	CauseStopHook
+	// CauseAgentsKilled is the session's background agents being killed.
+	CauseAgentsKilled
+)
+
+var causeNames = [...]string{
+	CauseUser:         "user",
+	CauseUserToolUse:  "user (tool use)",
+	CauseStopHook:     "stop hook",
+	CauseAgentsKilled: "agents killed",
+}
+
+// String returns a short description of the cause, such as "stop hook".
+func (c Cause) String() string {
+	if int(c) < len(causeNames) && causeNames[c] != "" {
+		return causeNames[c]
+	}
+	return "Cause(invalid)"
 }
 
 // Meta describes a subagent, read from the .meta.json file next to its

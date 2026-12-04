@@ -37,8 +37,28 @@ func TestParseLine(t *testing.T) {
 			line: `{"type":"user","isMeta":true,"message":{"content":"<local-command-stdout></local-command-stdout>"}}`,
 		},
 		{
-			name: "interruption is not a prompt",
-			line: `{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`,
+			name: "user interrupt",
+			line: `{"type":"user","timestamp":"2026-01-01T10:00:00Z","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`,
+			want: []Event{{Kind: KindInterrupt, Time: ts, Cause: CauseUser}},
+		},
+		{
+			name: "user interrupt during tool use",
+			line: `{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}`,
+			want: []Event{{Kind: KindInterrupt, Cause: CauseUserToolUse}},
+		},
+		{
+			name: "stop hook that blocked the agent",
+			line: `{"type":"system","subtype":"stop_hook_summary","preventedContinuation":true,"hookCount":1}`,
+			want: []Event{{Kind: KindInterrupt, Cause: CauseStopHook}},
+		},
+		{
+			name: "stop hook that let the agent stop is not an interrupt",
+			line: `{"type":"system","subtype":"stop_hook_summary","preventedContinuation":false,"hookCount":1}`,
+		},
+		{
+			name: "background agents killed",
+			line: `{"type":"system","subtype":"agents_killed","sessionId":"s"}`,
+			want: []Event{{Kind: KindInterrupt, SessionID: "s", Cause: CauseAgentsKilled}},
 		},
 		{
 			name: "tool use with summary; text and thinking ignored",
@@ -198,5 +218,14 @@ func TestKindString(t *testing.T) {
 	}
 	if s := Kind(0).String(); s != "Kind(invalid)" {
 		t.Errorf("zero Kind String() = %q", s)
+	}
+}
+
+func TestCauseString(t *testing.T) {
+	if s := CauseUserToolUse.String(); s != "user (tool use)" {
+		t.Errorf("String() = %q", s)
+	}
+	if s := Cause(0).String(); s != "Cause(invalid)" {
+		t.Errorf("zero Cause String() = %q", s)
 	}
 }
