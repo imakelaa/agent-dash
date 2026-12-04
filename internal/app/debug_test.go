@@ -53,6 +53,7 @@ func TestFormatUpdate(t *testing.T) {
 				{Kind: transcript.KindToolResult, Time: ts, ToolID: "toolu_01ABCDEFGH", IsError: true},
 				{Kind: transcript.KindFileChange, Time: ts, Path: filepath.FromSlash("/repo/a/b.go"), Added: 3, Removed: 1},
 				{Kind: transcript.KindTurnEnd, Time: ts, Duration: 1500 * time.Millisecond},
+				{Kind: transcript.KindInterrupt, Time: ts, Cause: transcript.CauseUserToolUse},
 			}},
 			want: []string{
 				`03:04:05 [3f2a9c1e main] Prompt     "fix the flaky test"`,
@@ -60,6 +61,7 @@ func TestFormatUpdate(t *testing.T) {
 				`03:04:05 [3f2a9c1e main] ToolResult ABCDEFGH error`,
 				`03:04:05 [3f2a9c1e main] FileChange ` + filepath.FromSlash("a/b.go") + ` +3 -1`,
 				`03:04:05 [3f2a9c1e main] TurnEnd    2s`,
+				`03:04:05 [3f2a9c1e main] Interrupt  by user (tool use)`,
 			},
 		},
 		{

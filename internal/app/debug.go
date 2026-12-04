@@ -108,6 +108,8 @@ func detail(e transcript.Event, worktree string) string {
 		return fmt.Sprintf("%s +%d -%d", relTo(worktree, e.Path), e.Added, e.Removed)
 	case transcript.KindTurnEnd:
 		return e.Duration.Round(time.Second).String()
+	case transcript.KindInterrupt:
+		return "by " + e.Cause.String()
 	}
 	return ""
 }
