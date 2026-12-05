@@ -7,7 +7,6 @@
 package ui
 
 import (
-	"fmt"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -71,9 +70,4 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
-}
-
-// View implements tea.Model.
-func (m Model) View() tea.View {
-	return tea.NewView(fmt.Sprintf("agent-dash: %d agents\n\npress q to quit\n", len(m.snap.Agents)))
 }
