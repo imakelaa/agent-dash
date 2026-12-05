@@ -8,15 +8,19 @@ import (
 	"github.com/imakelaa/agent-dash/internal/store"
 )
 
-// row is one line of the agent table.
+// row is one line of the agent table: an agent, or a group header when
+// grouping by task.
 type row struct {
-	agent  *store.Agent
+	agent  *store.Agent // nil for a group header
 	status store.Status
+
+	group string // group header: the shared task
+	count int    // group header: agents in the group
 }
 
 // rows returns the table's lines for the current snapshot: the agents that
 // pass the filters, ordered by the sort column with each subagent under
-// its main agent.
+// its main agent, and split into task groups when grouping is on.
 func (m Model) rows() []row {
 	var rs []row
 	for i := range m.snap.Agents {
@@ -41,6 +45,9 @@ func (m Model) rows() []row {
 			cmp.Compare(x.agent.ID.SubagentID, y.agent.ID.SubagentID))
 	})
 
+	if m.grouped {
+		return m.groupByTask(rs)
+	}
 	return nest(rs)
 }
 
@@ -80,6 +87,38 @@ func nest(rs []row) []row {
 		if h.agent.ID.SubagentID == "" {
 			out = append(out, children[h.agent.ID.SessionID]...)
 		}
+	}
+	return out
+}
+
+// groupByTask splits sorted rows into groups that share a task, each led
+// by a header row. Subagents join their main agent's group, since their
+// own task is only a step of it. Groups appear in the order of their
+// best-sorted agent.
+func (m Model) groupByTask(rs []row) []row {
+	mainTask := make(map[string]string) // session → its main agent's task
+	for i := range m.snap.Agents {
+		if a := &m.snap.Agents[i]; a.ID.SubagentID == "" {
+			mainTask[a.ID.SessionID] = taskText(a)
+		}
+	}
+	var order []string
+	members := make(map[string][]row)
+	for _, r := range rs {
+		k, ok := mainTask[r.agent.ID.SessionID]
+		if !ok {
+			k = taskText(r.agent)
+		}
+		if _, seen := members[k]; !seen {
+			order = append(order, k)
+		}
+		members[k] = append(members[k], r)
+	}
+	out := make([]row, 0, len(rs)+len(order))
+	for _, k := range order {
+		ms := members[k]
+		out = append(out, row{group: k, count: len(ms)})
+		out = append(out, nest(ms)...)
 	}
 	return out
 }
@@ -134,8 +173,8 @@ func (m Model) cycleWorktree() Model {
 }
 
 // taskText is the agent's task as the table shows it: the session title,
-// else the task, on one line. Sorting uses it too, so it matches what is
-// on screen.
+// else the task, on one line. Grouping and sorting use it too, so they
+// match what is on screen.
 func taskText(a *store.Agent) string {
 	t := a.Title
 	if t == "" {

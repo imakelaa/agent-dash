@@ -28,6 +28,7 @@ var (
 	addedStyle    = lipgloss.NewStyle().Foreground(colorGreen)
 	removedStyle  = lipgloss.NewStyle().Foreground(colorRed)
 	failStyle     = lipgloss.NewStyle().Foreground(colorRed)
+	groupStyle    = lipgloss.NewStyle().Bold(true)
 	chipStyle     = lipgloss.NewStyle().Foreground(colorYellow)
 )
 

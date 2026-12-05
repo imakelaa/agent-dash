@@ -107,16 +107,15 @@ const defaultSort = "STATUS"
 // column's title marked ▼ (natural order) or ▲ (reversed). The worktree
 // column is left out when every agent works in the same checkout.
 func (m Model) columns(rs []row) []column {
-	sameWorktree := true
-	for _, r := range rs[1:] {
-		if r.agent.Worktree != rs[0].agent.Worktree {
-			sameWorktree = false
-			break
+	worktrees := make(map[string]bool)
+	for _, r := range rs {
+		if r.agent != nil {
+			worktrees[r.agent.Worktree] = true
 		}
 	}
 	cols := make([]column, 0, len(allColumns))
 	for _, c := range allColumns {
-		if c.title == "WORKTREE" && sameWorktree {
+		if c.title == "WORKTREE" && len(worktrees) <= 1 {
 			continue
 		}
 		if c.title == m.sortCol {
@@ -144,7 +143,9 @@ func layoutColumns(cols []column, cells [][]cell, width int) (keep, widths []int
 	for i, c := range cols {
 		w := ansi.StringWidth(c.title)
 		for _, rowCells := range cells {
-			w = max(w, rowCells[i].width())
+			if rowCells != nil { // nil for group headers
+				w = max(w, rowCells[i].width())
+			}
 		}
 		want[i] = max(w, c.min)
 		if c.max > 0 {
@@ -224,6 +225,9 @@ func (m Model) renderTable(w, h int) string {
 	cols := m.columns(rs)
 	cells := make([][]cell, len(rs))
 	for i, r := range rs {
+		if r.agent == nil {
+			continue // group header: spans the row, drawn below
+		}
 		cells[i] = make([]cell, len(cols))
 		for j, c := range cols {
 			cells[i][j] = c.render(m, r)
@@ -240,6 +244,10 @@ func (m Model) renderTable(w, h int) string {
 
 	end := min(len(rs), m.offset+h-1)
 	for i := m.offset; i < end; i++ {
+		if rs[i].agent == nil {
+			lines = append(lines, groupHeader(rs[i], w))
+			continue
+		}
 		parts := make([]string, len(keep))
 		for k, j := range keep {
 			parts[k] = cells[i][j].fit(widths[k], cols[j].right)
@@ -253,6 +261,19 @@ func (m Model) renderTable(w, h int) string {
 		lines = append(lines, line)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// groupHeader draws the line that leads a task group, w cells wide.
+func groupHeader(r row, w int) string {
+	task := r.group
+	if task == "" {
+		task = "(no task)"
+	}
+	agents := "agents"
+	if r.count == 1 {
+		agents = "agent"
+	}
+	return fit(groupStyle.Render("▸ "+task)+dimStyle.Render(fmt.Sprintf(" · %d %s", r.count, agents)), w)
 }
 
 // none is the placeholder for an empty cell.
