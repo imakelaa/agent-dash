@@ -22,6 +22,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/imakelaa/agent-dash/internal/config"
+	"github.com/imakelaa/agent-dash/internal/store"
 	"github.com/imakelaa/agent-dash/internal/ui"
 )
 
@@ -210,7 +211,7 @@ func (c *cli) runDash(ctx context.Context, args []string) int {
 	if cfg.DebugEvents {
 		err = runDebugEvents(ctx, cfg, logger, c.stderr)
 	} else {
-		err = runTUI(ctx, c.stdin, c.stdout)
+		err = runTUI(ctx, cfg, c.stdin, c.stdout)
 	}
 	if err != nil {
 		logger.Error("exited with error", "err", err)
@@ -291,8 +292,15 @@ func setupLogging(path string) (*slog.Logger, func(), error) {
 }
 
 // runTUI runs the dashboard until the user quits or ctx is cancelled.
-func runTUI(ctx context.Context, stdin io.Reader, stdout io.Writer) error {
-	p := tea.NewProgram(ui.New(),
+func runTUI(ctx context.Context, cfg config.Config, stdin io.Reader, stdout io.Writer) error {
+	// TODO(phase 6): feed the publisher from the pipeline. Until then the
+	// dashboard shows an empty, never-ready snapshot.
+	pub := store.NewPublisher()
+	model := ui.New(pub, ui.Options{
+		Project:   filepath.Base(cfg.ProjectDir),
+		IdleAfter: cfg.IdleAfter,
+	})
+	p := tea.NewProgram(model,
 		tea.WithContext(ctx),
 		tea.WithInput(stdin),
 		tea.WithOutput(stdout))
