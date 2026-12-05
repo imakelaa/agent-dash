@@ -1,0 +1,32 @@
+package ui
+
+import (
+	"charm.land/lipgloss/v2"
+
+	"github.com/imakelaa/agent-dash/internal/store"
+)
+
+// Colours come from the terminal's 16-colour palette, so they follow the
+// user's theme. Bubble Tea downsamples or drops them (NO_COLOR) to suit
+// the terminal.
+var (
+	colorDim   = lipgloss.Color("8")
+	colorGreen = lipgloss.Color("2")
+	colorRed   = lipgloss.Color("1")
+)
+
+// Text styles shared across the screen.
+var (
+	borderStyle = lipgloss.NewStyle().Foreground(colorDim)
+	titleStyle  = lipgloss.NewStyle().Bold(true)
+	dimStyle    = lipgloss.NewStyle().Foreground(colorDim)
+	keyStyle    = lipgloss.NewStyle().Bold(true)
+)
+
+// statusStyles colours each status wherever it is shown.
+var statusStyles = map[store.Status]lipgloss.Style{
+	store.Active:   lipgloss.NewStyle().Foreground(colorGreen),
+	store.Errored:  lipgloss.NewStyle().Foreground(colorRed),
+	store.Idle:     dimStyle,
+	store.Finished: dimStyle,
+}
