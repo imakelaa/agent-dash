@@ -55,17 +55,24 @@ func New(src SnapshotSource, opts Options) Model {
 	}
 }
 
-// Init implements tea.Model. It starts waiting for snapshots.
+// Init implements tea.Model. It starts waiting for snapshots and starts
+// the clock.
 func (m Model) Init() tea.Cmd {
-	return waitForUpdate(m.src)
+	return tea.Batch(waitForUpdate(m.src), tick())
 }
 
 // Update implements tea.Model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case snapshotMsg:
-		m.snap = msg.snap
+		// Advance the clock too, so the new events are not drawn as
+		// newer than now until the next tick.
+		m.snap, m.now = msg.snap, time.Now()
 		return m.sync(), waitForUpdate(m.src)
+
+	case tickMsg:
+		m.now = time.Time(msg)
+		return m.sync(), tick()
 
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
