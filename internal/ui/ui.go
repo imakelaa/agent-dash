@@ -11,14 +11,15 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/imakelaa/agent-dash/internal/pipeline/collector"
 	"github.com/imakelaa/agent-dash/internal/store"
 )
 
 // Options configures the dashboard.
 type Options struct {
-	// Project names the monitored project in the header, such as the
-	// project folder's name.
-	Project string
+	// ProjectDir is the monitored project's main worktree. The header
+	// shows its name, and the table labels agents working in it "main".
+	ProjectDir string
 	// IdleAfter is how long an agent can be silent before it shows as
 	// idle.
 	IdleAfter time.Duration
@@ -35,6 +36,13 @@ type Model struct {
 	now time.Time
 
 	width, height int // terminal size; zero until the first resize
+
+	// The selection follows an agent, not a line, so it stays put when
+	// rows reorder. cursor is the selected agent's row index; offset is
+	// the first row shown when the table scrolls.
+	selected collector.AgentKey
+	cursor   int
+	offset   int
 }
 
 // New returns a dashboard model that shows snapshots from src.
@@ -57,17 +65,66 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case snapshotMsg:
 		m.snap = msg.snap
-		return m, waitForUpdate(m.src)
+		return m.sync(), waitForUpdate(m.src)
 
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		return m, nil
+		return m.sync(), nil
 
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "q", "ctrl+c":
 			return m, tea.Quit
+		case "j", "down":
+			return m.move(1), nil
+		case "k", "up":
+			return m.move(-1), nil
 		}
 	}
 	return m, nil
 }
+
+// move shifts the selection by delta rows, stopping at either end.
+func (m Model) move(delta int) Model {
+	rs := m.rows()
+	if len(rs) == 0 {
+		return m
+	}
+	m.cursor = min(max(m.cursor+delta, 0), len(rs)-1)
+	m.selected = rs[m.cursor].agent.ID
+	return m.sync()
+}
+
+// sync puts the cursor back on the selected agent after the rows or the
+// screen size changed, and scrolls just enough to keep it in view. If the
+// selected agent is gone, the selection moves to whatever row now holds
+// its place.
+func (m Model) sync() Model {
+	rs := m.rows()
+	if len(rs) == 0 {
+		m.cursor, m.offset = 0, 0
+		return m
+	}
+	m.cursor = min(m.cursor, len(rs)-1)
+	for i, r := range rs {
+		if r.agent.ID == m.selected {
+			m.cursor = i
+			break
+		}
+	}
+	m.selected = rs[m.cursor].agent.ID
+
+	visible := max(m.tableRows(), 1)
+	if m.cursor < m.offset {
+		m.offset = m.cursor
+	}
+	if m.cursor >= m.offset+visible {
+		m.offset = m.cursor - visible + 1
+	}
+	m.offset = min(m.offset, max(len(rs)-visible, 0))
+	return m
+}
+
+// tableRows is how many agent rows fit on screen: the height inside the
+// frame, less the table's header line.
+func (m Model) tableRows() int { return m.height - 2 - 1 }

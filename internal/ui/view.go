@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -17,7 +18,7 @@ var statusOrder = []store.Status{store.Active, store.Errored, store.Idle, store.
 type hint struct{ key, desc string }
 
 // footerHints are the keys listed in the bottom border.
-var footerHints = []hint{{"q", "quit"}}
+var footerHints = []hint{{"j/k", "move"}, {"q", "quit"}}
 
 // View implements tea.Model. The dashboard takes over the whole terminal
 // (the alternate screen) and gives it back on exit.
@@ -41,8 +42,8 @@ func (m Model) render() string {
 // title names the dashboard and the project, such as "agent-dash · demo".
 func (m Model) title() string {
 	t := "agent-dash"
-	if m.opts.Project != "" {
-		t += " · " + m.opts.Project
+	if m.opts.ProjectDir != "" {
+		t += " · " + filepath.Base(m.opts.ProjectDir)
 	}
 	return titleStyle.Render(t)
 }
@@ -83,5 +84,5 @@ func (m Model) body(w, h int) string {
 		}
 		return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, dimStyle.Render(msg))
 	}
-	return ""
+	return m.renderTable(w, h)
 }
