@@ -10,9 +10,10 @@ import (
 // user's theme. Bubble Tea downsamples or drops them (NO_COLOR) to suit
 // the terminal.
 var (
-	colorDim   = lipgloss.Color("8")
-	colorGreen = lipgloss.Color("2")
-	colorRed   = lipgloss.Color("1")
+	colorDim    = lipgloss.Color("8")
+	colorGreen  = lipgloss.Color("2")
+	colorRed    = lipgloss.Color("1")
+	colorYellow = lipgloss.Color("3")
 )
 
 // Text styles shared across the screen.
@@ -27,6 +28,7 @@ var (
 	addedStyle    = lipgloss.NewStyle().Foreground(colorGreen)
 	removedStyle  = lipgloss.NewStyle().Foreground(colorRed)
 	failStyle     = lipgloss.NewStyle().Foreground(colorRed)
+	chipStyle     = lipgloss.NewStyle().Foreground(colorYellow)
 )
 
 // statusStyles colours each status wherever it is shown.

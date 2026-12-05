@@ -58,9 +58,16 @@ func (m Model) counts() string {
 	return strings.Join(parts, dimStyle.Render(" · "))
 }
 
-// footer fills the bottom border with the keys.
+// footer fills the bottom border: the active filters first, so they are
+// the last thing cut on a narrow screen, then the keys.
 func (m Model) footer() string {
 	var parts []string
+	if m.statusFilter != 0 {
+		parts = append(parts, chipStyle.Render("status:"+m.statusFilter.String()))
+	}
+	if m.worktreeFilter != "" {
+		parts = append(parts, chipStyle.Render("worktree:"+m.worktreeFilter))
+	}
 	for _, b := range bindings {
 		if b.label != "" {
 			parts = append(parts, hint(b.label, b.desc))
@@ -75,15 +82,19 @@ func hint(key, desc string) string {
 }
 
 // body draws the area inside the frame, w cells wide and h lines tall.
-// With no agents it explains why: the startup read is still running, or
-// it is done and no agent has been active.
+// When there is nothing to list it says why: the startup read is still
+// running, no agent has been active, or the filters hide every agent.
 func (m Model) body(w, h int) string {
-	if len(m.snap.Agents) == 0 {
-		msg := "Waiting for agents…"
-		if !m.snap.Ready {
-			msg = "Reading transcripts…"
-		}
-		return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, dimStyle.Render(msg))
+	var msg string
+	switch {
+	case len(m.snap.Agents) == 0 && !m.snap.Ready:
+		msg = "Reading transcripts…"
+	case len(m.snap.Agents) == 0:
+		msg = "Waiting for agents…"
+	case len(m.rows()) == 0:
+		msg = "No agents match the filters · esc clears them"
+	default:
+		return m.renderTable(w, h)
 	}
-	return m.renderTable(w, h)
+	return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, dimStyle.Render(msg))
 }

@@ -12,6 +12,9 @@ const (
 	actSortPrev
 	actSortNext
 	actReverse
+	actStatus
+	actWorktree
+	actClear
 )
 
 // binding ties keys to an action and names it in the footer.
@@ -30,6 +33,9 @@ var bindings = []binding{
 	{keys: []string{"<"}, label: "</>", desc: "sort", act: actSortPrev},
 	{keys: []string{">"}, act: actSortNext},
 	{keys: []string{"r"}, label: "r", desc: "reverse", act: actReverse},
+	{keys: []string{"f"}, label: "f", desc: "status", act: actStatus},
+	{keys: []string{"w"}, label: "w", desc: "worktree", act: actWorktree},
+	{keys: []string{"esc"}, label: "esc", desc: "clear", act: actClear},
 	{keys: []string{"q", "ctrl+c"}, label: "q", desc: "quit", act: actQuit},
 }
 

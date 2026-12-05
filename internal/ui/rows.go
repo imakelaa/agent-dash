@@ -14,13 +14,17 @@ type row struct {
 	status store.Status
 }
 
-// rows returns the table's lines for the current snapshot, ordered by the
-// sort column with each subagent under its main agent.
+// rows returns the table's lines for the current snapshot: the agents that
+// pass the filters, ordered by the sort column with each subagent under
+// its main agent.
 func (m Model) rows() []row {
-	rs := make([]row, len(m.snap.Agents))
+	var rs []row
 	for i := range m.snap.Agents {
 		a := &m.snap.Agents[i]
-		rs[i] = row{agent: a, status: a.Status(m.now, m.opts.IdleAfter)}
+		r := row{agent: a, status: a.Status(m.now, m.opts.IdleAfter)}
+		if m.keep(r) {
+			rs = append(rs, r)
+		}
 	}
 
 	byCol := m.sortColumn().cmp
@@ -40,8 +44,20 @@ func (m Model) rows() []row {
 	return nest(rs)
 }
 
+// keep reports whether r passes the status and worktree filters.
+func (m Model) keep(r row) bool {
+	switch {
+	case m.statusFilter != 0 && r.status != m.statusFilter:
+		return false
+	case m.worktreeFilter != "" && m.worktreeLabel(r.agent.Worktree) != m.worktreeFilter:
+		return false
+	}
+	return true
+}
+
 // nest moves each subagent to just after its main agent, keeping the
-// sorted order among main agents and among one session's subagents.
+// sorted order among main agents and among one session's subagents. A
+// subagent whose main agent was filtered out stays where it sorted.
 func nest(rs []row) []row {
 	hasMain := make(map[string]bool)
 	for _, r := range rs {
@@ -84,6 +100,36 @@ func (m Model) cycleSort(delta int) Model {
 	i := slices.IndexFunc(allColumns, func(c column) bool { return c.title == m.sortCol })
 	i = (max(i, 0) + delta + len(allColumns)) % len(allColumns)
 	m.sortCol, m.sortRev = allColumns[i].title, false
+	return m
+}
+
+// statusCycle is the order f steps through; 0 shows every status.
+var statusCycle = []store.Status{0, store.Active, store.Errored, store.Idle, store.Finished}
+
+// cycleStatus shows only the next status in statusCycle.
+func (m Model) cycleStatus() Model {
+	i := slices.Index(statusCycle, m.statusFilter)
+	m.statusFilter = statusCycle[(i+1)%len(statusCycle)]
+	return m
+}
+
+// cycleWorktree shows only the next worktree, in name order, then all
+// worktrees again.
+func (m Model) cycleWorktree() Model {
+	var names []string
+	for i := range m.snap.Agents {
+		if l := m.worktreeLabel(m.snap.Agents[i].Worktree); l != "" {
+			names = append(names, l)
+		}
+	}
+	slices.Sort(names)
+	names = slices.Compact(names)
+	i := slices.Index(names, m.worktreeFilter) // -1 when showing all
+	if i+1 < len(names) {
+		m.worktreeFilter = names[i+1]
+	} else {
+		m.worktreeFilter = ""
+	}
 	return m
 }
 

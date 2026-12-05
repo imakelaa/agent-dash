@@ -46,6 +46,10 @@ type Model struct {
 
 	sortCol string // title of the column rows are sorted by
 	sortRev bool   // reverse the column's natural order
+
+	// Filters. Zero values show everything.
+	statusFilter   store.Status
+	worktreeFilter string // a worktree label, as the table shows it
 }
 
 // New returns a dashboard model that shows snapshots from src.
@@ -103,6 +107,12 @@ func (m Model) listKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m = m.cycleSort(1)
 	case actReverse:
 		m.sortRev = !m.sortRev
+	case actStatus:
+		m = m.cycleStatus()
+	case actWorktree:
+		m = m.cycleWorktree()
+	case actClear:
+		m.statusFilter, m.worktreeFilter = 0, ""
 	}
 	return m.sync(), nil
 }
