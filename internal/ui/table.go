@@ -276,30 +276,40 @@ func (m Model) agentCell(r row) cell {
 	return cell{text: id}
 }
 
-// worktreeCell names the checkout: "main" for the project's main
-// worktree, else the worktree folder's name.
-func (m Model) worktreeCell(r row) cell {
-	path := r.agent.Worktree
+// worktreeLabel names a checkout: "main" for the project's main worktree,
+// else the worktree folder's name, or "" if unknown.
+func (m Model) worktreeLabel(path string) string {
 	switch {
 	case path == "":
-		return none
+		return ""
 	case m.opts.ProjectDir != "" && filepath.Clean(path) == filepath.Clean(m.opts.ProjectDir):
-		return cell{text: "main"}
+		return "main"
 	}
-	return cell{text: filepath.Base(path)}
+	return filepath.Base(path)
 }
 
-// taskCell shows the session title, else the task on one line.
+func (m Model) worktreeCell(r row) cell {
+	if l := m.worktreeLabel(r.agent.Worktree); l != "" {
+		return cell{text: l}
+	}
+	return none
+}
+
 func (m Model) taskCell(r row) cell {
-	t := r.agent.Title
-	if t == "" {
-		t = r.agent.Task
+	if t := taskText(r.agent); t != "" {
+		return cell{text: t}
 	}
-	t = strings.Join(strings.Fields(t), " ")
+	return none
+}
+
+// taskText is the agent's task as the table shows it: the session title,
+// else the task, on one line.
+func taskText(a *store.Agent) string {
+	t := a.Title
 	if t == "" {
-		return none
+		t = a.Task
 	}
-	return cell{text: t}
+	return strings.Join(strings.Fields(t), " ")
 }
 
 func (m Model) statusCell(r row) cell {
