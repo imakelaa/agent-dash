@@ -1,0 +1,40 @@
+package ui
+
+// action is something a key does in the agent list.
+type action uint8
+
+// Actions, in no particular order. The zero value does nothing.
+const (
+	actNone action = iota
+	actQuit
+	actDown
+	actUp
+)
+
+// binding ties keys to an action and names it in the footer.
+type binding struct {
+	keys  []string // as tea.KeyPressMsg.String reports them
+	label string   // how the footer shows the keys; "" leaves it out
+	desc  string
+	act   action
+}
+
+// bindings is the one list of keys: Update looks actions up here and the
+// footer is drawn from it, so the two cannot drift apart.
+var bindings = []binding{
+	{keys: []string{"j", "down"}, label: "j/k", desc: "move", act: actDown},
+	{keys: []string{"k", "up"}, act: actUp},
+	{keys: []string{"q", "ctrl+c"}, label: "q", desc: "quit", act: actQuit},
+}
+
+// actionFor returns the action bound to key, or actNone.
+func actionFor(key string) action {
+	for _, b := range bindings {
+		for _, k := range b.keys {
+			if k == key {
+				return b.act
+			}
+		}
+	}
+	return actNone
+}

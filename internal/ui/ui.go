@@ -79,16 +79,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.sync(), nil
 
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return m, tea.Quit
-		case "j", "down":
-			return m.move(1), nil
-		case "k", "up":
-			return m.move(-1), nil
-		}
+		return m.listKey(msg)
 	}
 	return m, nil
+}
+
+// listKey handles a key press in the agent list.
+func (m Model) listKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch actionFor(msg.String()) {
+	case actQuit:
+		return m, tea.Quit
+	case actDown:
+		m = m.move(1)
+	case actUp:
+		m = m.move(-1)
+	}
+	return m.sync(), nil
 }
 
 // move shifts the selection by delta rows, stopping at either end.

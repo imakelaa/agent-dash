@@ -14,12 +14,6 @@ import (
 // statusOrder is the order statuses appear in the header counts.
 var statusOrder = []store.Status{store.Active, store.Errored, store.Idle, store.Finished}
 
-// hint is one key shown in the footer.
-type hint struct{ key, desc string }
-
-// footerHints are the keys listed in the bottom border.
-var footerHints = []hint{{"j/k", "move"}, {"q", "quit"}}
-
 // View implements tea.Model. The dashboard takes over the whole terminal
 // (the alternate screen) and gives it back on exit.
 func (m Model) View() tea.View {
@@ -36,7 +30,7 @@ func (m Model) render() string {
 		return ""
 	}
 	body := m.body(m.width-4, m.height-2)
-	return panel(m.title(), m.counts(), m.hints(), body, m.width, m.height)
+	return panel(m.title(), m.counts(), m.footer(), body, m.width, m.height)
 }
 
 // title names the dashboard and the project, such as "agent-dash · demo".
@@ -64,13 +58,20 @@ func (m Model) counts() string {
 	return strings.Join(parts, dimStyle.Render(" · "))
 }
 
-// hints lists the footer keys, such as "q quit".
-func (m Model) hints() string {
-	parts := make([]string, len(footerHints))
-	for i, h := range footerHints {
-		parts[i] = keyStyle.Render(h.key) + " " + dimStyle.Render(h.desc)
+// footer fills the bottom border with the keys.
+func (m Model) footer() string {
+	var parts []string
+	for _, b := range bindings {
+		if b.label != "" {
+			parts = append(parts, hint(b.label, b.desc))
+		}
 	}
 	return strings.Join(parts, "  ")
+}
+
+// hint shows one key and what it does, such as "q quit".
+func hint(key, desc string) string {
+	return keyStyle.Render(key) + " " + dimStyle.Render(desc)
 }
 
 // body draws the area inside the frame, w cells wide and h lines tall.
