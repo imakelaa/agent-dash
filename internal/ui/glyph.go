@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -18,4 +19,32 @@ func ago(d time.Duration) string {
 	default:
 		return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
 	}
+}
+
+// sparkLevels are the bar heights for a bucket with at least one call.
+var sparkLevels = []string{"▂", "▃", "▄", "▅", "▆", "▇", "█"}
+
+// sparkFull is the call count that draws a full bar. The scale is fixed,
+// not relative to the busiest agent, so a bar means the same rate on
+// every row and does not jump when another agent gets busy.
+const sparkFull = 12
+
+// spark draws one character per bucket: a dim ▁ for no calls, else a bar
+// that grows with the call count, full at sparkFull. Buckets with a
+// failed call are red.
+func spark(bs []bucket) string {
+	var b strings.Builder
+	for _, x := range bs {
+		if x.calls == 0 {
+			b.WriteString(dimStyle.Render("▁"))
+			continue
+		}
+		level := min((x.calls*len(sparkLevels)+sparkFull-1)/sparkFull, len(sparkLevels))
+		g := sparkLevels[level-1]
+		if x.fails > 0 {
+			g = failStyle.Render(g)
+		}
+		b.WriteString(g)
+	}
+	return b.String()
 }
