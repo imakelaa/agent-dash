@@ -26,6 +26,7 @@ var (
 	selectedStyle = lipgloss.NewStyle().Reverse(true)
 	addedStyle    = lipgloss.NewStyle().Foreground(colorGreen)
 	removedStyle  = lipgloss.NewStyle().Foreground(colorRed)
+	failStyle     = lipgloss.NewStyle().Foreground(colorRed)
 )
 
 // statusStyles colours each status wherever it is shown.

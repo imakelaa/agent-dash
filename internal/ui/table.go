@@ -14,6 +14,12 @@ import (
 // columnGap is the space between table columns.
 const columnGap = "  "
 
+// The ACT column shows tool calls per minute over the last five minutes.
+const (
+	actWindow  = 5 * time.Minute
+	actBuckets = 5
+)
+
 // longToolCall is how long a tool call runs before the table shows its
 // elapsed time.
 const longToolCall = 5 * time.Second
@@ -103,6 +109,7 @@ var allColumns = []column{
 	{title: "FILES", min: 5, max: 5, drop: 20, right: true, render: Model.filesCell},
 	{title: "+/−", min: 3, max: 13, drop: 55, render: Model.linesCell},
 	{title: "FAIL", min: 4, max: 5, drop: 40, right: true, render: Model.failCell},
+	{title: "ACT", min: actBuckets, max: actBuckets, drop: 10, render: Model.actCell},
 	{title: "LAST", min: 4, max: 5, drop: 50, right: true, render: Model.lastCell},
 }
 
@@ -346,7 +353,12 @@ func (m Model) failCell(r row) cell {
 	if n == 0 {
 		return cell{text: dimStyle.Render("0")}
 	}
-	return cell{text: statusStyles[store.Errored].Render(fmt.Sprint(n))}
+	return cell{text: failStyle.Render(fmt.Sprint(n))}
+}
+
+// actCell is a sparkline of the agent's recent tool calls.
+func (m Model) actCell(r row) cell {
+	return cell{text: spark(activity(r.agent.Tools, m.now, actWindow, actBuckets))}
 }
 
 func (m Model) lastCell(r row) cell {
