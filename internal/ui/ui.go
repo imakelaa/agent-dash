@@ -43,15 +43,19 @@ type Model struct {
 	selected collector.AgentKey
 	cursor   int
 	offset   int
+
+	sortCol string // title of the column rows are sorted by
+	sortRev bool   // reverse the column's natural order
 }
 
 // New returns a dashboard model that shows snapshots from src.
 func New(src SnapshotSource, opts Options) Model {
 	return Model{
-		src:  src,
-		opts: opts,
-		snap: src.Load(),
-		now:  time.Now(),
+		src:     src,
+		opts:    opts,
+		snap:    src.Load(),
+		now:     time.Now(),
+		sortCol: defaultSort,
 	}
 }
 
@@ -93,6 +97,12 @@ func (m Model) listKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m = m.move(1)
 	case actUp:
 		m = m.move(-1)
+	case actSortPrev:
+		m = m.cycleSort(-1)
+	case actSortNext:
+		m = m.cycleSort(1)
+	case actReverse:
+		m.sortRev = !m.sortRev
 	}
 	return m.sync(), nil
 }

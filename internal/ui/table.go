@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -23,24 +24,6 @@ const (
 // longToolCall is how long a tool call runs before the table shows its
 // elapsed time.
 const longToolCall = 5 * time.Second
-
-// row is one line of the agent table.
-type row struct {
-	agent  *store.Agent
-	status store.Status
-}
-
-// rows returns the table rows for the current snapshot, in display order.
-// The snapshot lists each session's main agent before its subagents, so
-// subagents already sit under their parent.
-func (m Model) rows() []row {
-	rs := make([]row, len(m.snap.Agents))
-	for i := range m.snap.Agents {
-		a := &m.snap.Agents[i]
-		rs[i] = row{agent: a, status: a.Status(m.now, m.opts.IdleAfter)}
-	}
-	return rs
-}
 
 // cell is the content of one table cell. tail is kept when the cell is
 // truncated, so a running tool's elapsed time stays visible.
@@ -97,24 +80,32 @@ type column struct {
 	drop   int
 	right  bool // right-align the content
 	render func(m Model, r row) cell
+	// cmp orders two agent rows by this column, in its most useful
+	// direction: busiest, newest or most urgent first, else A to Z.
+	cmp func(m Model, a, b row) int
 }
 
 // allColumns are the table's columns, left to right.
 var allColumns = []column{
-	{title: "AGENT", min: 6, max: 14, render: Model.agentCell},
-	{title: "WORKTREE", min: 8, max: 16, shrink: true, drop: 30, render: Model.worktreeCell},
-	{title: "TASK", min: 12, shrink: true, render: Model.taskCell},
-	{title: "STATUS", min: 6, max: 10, render: Model.statusCell},
-	{title: "TOOL", min: 12, max: 32, shrink: true, drop: 60, render: Model.toolCell},
-	{title: "FILES", min: 5, max: 5, drop: 20, right: true, render: Model.filesCell},
-	{title: "+/−", min: 3, max: 13, drop: 55, render: Model.linesCell},
-	{title: "FAIL", min: 4, max: 5, drop: 40, right: true, render: Model.failCell},
-	{title: "ACT", min: actBuckets, max: actBuckets, drop: 10, render: Model.actCell},
-	{title: "LAST", min: 4, max: 5, drop: 50, right: true, render: Model.lastCell},
+	{title: "AGENT", min: 6, max: 14, render: Model.agentCell, cmp: byAgent},
+	{title: "WORKTREE", min: 8, max: 16, shrink: true, drop: 30, render: Model.worktreeCell, cmp: Model.byWorktree},
+	{title: "TASK", min: 12, shrink: true, render: Model.taskCell, cmp: byTask},
+	{title: "STATUS", min: 6, max: 10, render: Model.statusCell, cmp: byStatus},
+	{title: "TOOL", min: 12, max: 32, shrink: true, drop: 60, render: Model.toolCell, cmp: byTool},
+	{title: "FILES", min: 5, max: 6, drop: 20, right: true, render: Model.filesCell, cmp: byFiles},
+	{title: "+/−", min: 3, max: 13, drop: 55, render: Model.linesCell, cmp: byLines},
+	{title: "FAIL", min: 4, max: 5, drop: 40, right: true, render: Model.failCell, cmp: byFailures},
+	{title: "ACT", min: actBuckets, max: actBuckets, drop: 10, render: Model.actCell, cmp: Model.byActivity},
+	{title: "LAST", min: 4, max: 5, drop: 50, right: true, render: Model.lastCell, cmp: byLast},
 }
 
-// columns returns the columns worth showing for rows. The worktree column
-// is left out when every agent works in the same checkout.
+// defaultSort is the column the table is sorted by at startup: errored
+// agents first, then active ones.
+const defaultSort = "STATUS"
+
+// columns returns the columns worth showing for rows, with the sort
+// column's title marked ▼ (natural order) or ▲ (reversed). The worktree
+// column is left out when every agent works in the same checkout.
 func (m Model) columns(rs []row) []column {
 	sameWorktree := true
 	for _, r := range rs[1:] {
@@ -127,6 +118,13 @@ func (m Model) columns(rs []row) []column {
 	for _, c := range allColumns {
 		if c.title == "WORKTREE" && sameWorktree {
 			continue
+		}
+		if c.title == m.sortCol {
+			if m.sortRev {
+				c.title += "▲"
+			} else {
+				c.title += "▼"
+			}
 		}
 		cols = append(cols, c)
 	}
@@ -302,16 +300,6 @@ func (m Model) taskCell(r row) cell {
 	return none
 }
 
-// taskText is the agent's task as the table shows it: the session title,
-// else the task, on one line.
-func taskText(a *store.Agent) string {
-	t := a.Title
-	if t == "" {
-		t = a.Task
-	}
-	return strings.Join(strings.Fields(t), " ")
-}
-
 func (m Model) statusCell(r row) cell {
 	return cell{text: statusStyles[r.status].Render(statusGlyphs[r.status] + " " + r.status.String())}
 }
@@ -384,4 +372,77 @@ var statusGlyphs = map[store.Status]string{
 	store.Errored:  "✗",
 	store.Idle:     "○",
 	store.Finished: "✓",
+}
+
+// statusRank orders statuses by urgency for sorting.
+var statusRank = map[store.Status]int{
+	store.Errored:  0,
+	store.Active:   1,
+	store.Idle:     2,
+	store.Finished: 3,
+}
+
+// Column orderings. See column.cmp.
+
+func byAgent(_ Model, a, b row) int {
+	return cmp.Or(
+		cmp.Compare(a.agent.ID.SessionID, b.agent.ID.SessionID),
+		cmp.Compare(a.agent.ID.SubagentID, b.agent.ID.SubagentID))
+}
+
+func (m Model) byWorktree(a, b row) int {
+	return cmp.Compare(m.worktreeLabel(a.agent.Worktree), m.worktreeLabel(b.agent.Worktree))
+}
+
+func byTask(_ Model, a, b row) int {
+	return cmp.Compare(strings.ToLower(taskText(a.agent)), strings.ToLower(taskText(b.agent)))
+}
+
+func byStatus(_ Model, a, b row) int {
+	return cmp.Compare(statusRank[a.status], statusRank[b.status])
+}
+
+// byTool puts agents running a tool first, by tool name.
+func byTool(_ Model, a, b row) int {
+	ta, tb := a.agent.CurrentTool, b.agent.CurrentTool
+	return cmp.Or(cmp.Compare(boolRank(ta == ""), boolRank(tb == "")), cmp.Compare(ta, tb))
+}
+
+func byFiles(_ Model, a, b row) int {
+	return cmp.Compare(len(b.agent.Files), len(a.agent.Files))
+}
+
+func byLines(_ Model, a, b row) int {
+	return cmp.Compare(b.agent.Added+b.agent.Removed, a.agent.Added+a.agent.Removed)
+}
+
+func byFailures(_ Model, a, b row) int {
+	return cmp.Compare(b.agent.Failures, a.agent.Failures)
+}
+
+// byActivity puts the agents with the most tool calls in the ACT window
+// first.
+func (m Model) byActivity(a, b row) int {
+	return cmp.Compare(m.recentCalls(b.agent), m.recentCalls(a.agent))
+}
+
+func byLast(_ Model, a, b row) int {
+	return b.agent.LastActive.Compare(a.agent.LastActive)
+}
+
+// recentCalls counts a's tool calls in the ACT window.
+func (m Model) recentCalls(a *store.Agent) int {
+	n := 0
+	for _, b := range activity(a.Tools, m.now, actWindow, actBuckets) {
+		n += b.calls
+	}
+	return n
+}
+
+// boolRank orders false before true.
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

@@ -9,6 +9,9 @@ const (
 	actQuit
 	actDown
 	actUp
+	actSortPrev
+	actSortNext
+	actReverse
 )
 
 // binding ties keys to an action and names it in the footer.
@@ -24,6 +27,9 @@ type binding struct {
 var bindings = []binding{
 	{keys: []string{"j", "down"}, label: "j/k", desc: "move", act: actDown},
 	{keys: []string{"k", "up"}, act: actUp},
+	{keys: []string{"<"}, label: "</>", desc: "sort", act: actSortPrev},
+	{keys: []string{">"}, act: actSortNext},
+	{keys: []string{"r"}, label: "r", desc: "reverse", act: actReverse},
 	{keys: []string{"q", "ctrl+c"}, label: "q", desc: "quit", act: actQuit},
 }
 
