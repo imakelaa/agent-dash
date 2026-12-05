@@ -297,8 +297,8 @@ func runTUI(ctx context.Context, cfg config.Config, stdin io.Reader, stdout io.W
 	// dashboard shows an empty, never-ready snapshot.
 	pub := store.NewPublisher()
 	model := ui.New(pub, ui.Options{
-		Project:   filepath.Base(cfg.ProjectDir),
-		IdleAfter: cfg.IdleAfter,
+		ProjectDir: cfg.ProjectDir,
+		IdleAfter:  cfg.IdleAfter,
 	})
 	p := tea.NewProgram(model,
 		tea.WithContext(ctx),

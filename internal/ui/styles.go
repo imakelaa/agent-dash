@@ -21,6 +21,11 @@ var (
 	titleStyle  = lipgloss.NewStyle().Bold(true)
 	dimStyle    = lipgloss.NewStyle().Foreground(colorDim)
 	keyStyle    = lipgloss.NewStyle().Bold(true)
+
+	headerStyle   = lipgloss.NewStyle().Foreground(colorDim).Bold(true)
+	selectedStyle = lipgloss.NewStyle().Reverse(true)
+	addedStyle    = lipgloss.NewStyle().Foreground(colorGreen)
+	removedStyle  = lipgloss.NewStyle().Foreground(colorRed)
 )
 
 // statusStyles colours each status wherever it is shown.
