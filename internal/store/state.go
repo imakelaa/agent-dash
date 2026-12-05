@@ -1,0 +1,317 @@
+package store
+
+import (
+	"slices"
+	"time"
+
+	"github.com/imakelaa/agent-dash/internal/pipeline/collector"
+	"github.com/imakelaa/agent-dash/internal/pipeline/transcript"
+)
+
+// maxTools is how many recent tool calls each agent keeps in memory. Older
+// calls still count towards ToolCalls and Failures.
+const maxTools = 200
+
+// FileStat is what one agent did to one file.
+type FileStat struct {
+	Added   int // lines added, summed over all changes
+	Removed int // lines removed, summed over all changes
+	Changes int // number of tool calls that modified the file
+}
+
+// Outcome says how a tool call ended.
+type Outcome uint8
+
+// Tool call outcomes.
+const (
+	// Pending is a call still waiting for its result.
+	Pending Outcome = iota
+	// Succeeded is a call whose result was not an error.
+	Succeeded
+	// Failed is a call that errored or was denied.
+	Failed
+	// Abandoned is a call whose turn ended (an interrupt) before a result
+	// arrived.
+	Abandoned
+)
+
+// ToolCall is one tool call and its outcome.
+type ToolCall struct {
+	ID      string // links the call to its result
+	Tool    string // such as "Bash"
+	Summary string // one-line description, such as "go test ./..."
+	Start   time.Time
+	End     time.Time // zero while pending or if abandoned
+	Outcome Outcome
+}
+
+// Duration is how long the call took, or zero if it has not ended.
+func (c ToolCall) Duration() time.Duration {
+	if c.End.IsZero() || c.Start.IsZero() {
+		return 0
+	}
+	return c.End.Sub(c.Start)
+}
+
+// Agent is everything the dashboard shows about one agent: a main session
+// or a subagent.
+type Agent struct {
+	ID       collector.AgentKey
+	Type     string // subagent type, such as "Explore"; empty for a main agent
+	Worktree string // checkout the agent works in
+	Branch   string // empty if unknown or detached
+
+	// Task is what the agent was asked to do: a subagent's description
+	// from its parent, else the first prompt.
+	Task  string
+	Title string // the session's display title; empty if none yet
+
+	CurrentTool string // the latest call still running; empty if none
+
+	Files   map[string]*FileStat // by path, as the tool reported it
+	Added   int                  // lines added across all files
+	Removed int                  // lines removed across all files
+
+	ToolCalls int        // calls made, including those trimmed from Tools
+	Failures  int        // calls that failed
+	Tools     []ToolCall // the most recent calls, oldest first
+
+	FirstSeen  time.Time // earliest event time
+	LastActive time.Time // latest event time
+
+	// Inputs to Status.
+	TurnOpen bool   // working on a prompt: not handed back to the human
+	Error    string // why the agent is errored; empty if it is not
+	Finished bool   // a subagent's metadata says it is done
+	Killed   bool   // a subagent stopped by its session killing agents
+}
+
+// Parent returns the main agent of a subagent's session. ok is false for
+// a main agent.
+func (a *Agent) Parent() (parent collector.AgentKey, ok bool) {
+	if a.ID.SubagentID == "" {
+		return collector.AgentKey{}, false
+	}
+	return collector.AgentKey{SessionID: a.ID.SessionID}, true
+}
+
+// State is the live picture of every agent. The zero value is not usable;
+// call NewState. It is not safe for concurrent use: one goroutine applies
+// updates and takes snapshots.
+type State struct {
+	agents map[collector.AgentKey]*Agent
+	metas  map[collector.AgentKey]transcript.Meta
+	// kills records when each session last killed its background agents.
+	kills map[string]time.Time
+	ready bool // the startup read is done
+}
+
+// NewState returns an empty State.
+func NewState() *State {
+	return &State{
+		agents: make(map[collector.AgentKey]*Agent),
+		metas:  make(map[collector.AgentKey]transcript.Meta),
+		kills:  make(map[string]time.Time),
+	}
+}
+
+// Ready reports whether the startup read of existing transcripts is done.
+func (s *State) Ready() bool { return s.ready }
+
+// Len returns the number of agents.
+func (s *State) Len() int { return len(s.agents) }
+
+// Agent returns the live record for key, or nil. The record belongs to
+// State: callers outside the owning goroutine must use a snapshot.
+func (s *State) Agent(key collector.AgentKey) *Agent { return s.agents[key] }
+
+// Apply folds one collector update into the state.
+func (s *State) Apply(u collector.Update) {
+	if u.BackfillDone {
+		s.ready = true
+		return
+	}
+	key := u.Source.Agent
+	if u.Reset {
+		s.reset(key)
+	}
+	a := s.agent(key)
+	// Worktree and branch are attributes; the latest source wins.
+	a.Worktree, a.Branch = u.Source.Worktree, u.Source.Branch
+
+	if u.Meta != nil {
+		s.metas[key] = *u.Meta
+		applyMeta(a, *u.Meta)
+	}
+	for i := range u.Events {
+		s.applyEvent(a, &u.Events[i])
+	}
+	if key.SubagentID != "" {
+		s.updateKilled(a)
+	}
+}
+
+// agent returns the record for key, creating it if needed.
+func (s *State) agent(key collector.AgentKey) *Agent {
+	a, ok := s.agents[key]
+	if !ok {
+		a = &Agent{ID: key, Files: make(map[string]*FileStat)}
+		s.agents[key] = a
+	}
+	return a
+}
+
+// reset discards what was built from key's transcript, which is about to
+// be read again from the start. Metadata comes from a separate file, so it
+// is kept and applied again.
+func (s *State) reset(key collector.AgentKey) {
+	delete(s.agents, key)
+	if key.SubagentID == "" {
+		delete(s.kills, key.SessionID)
+		s.refreshKilled(key.SessionID)
+	}
+	if m, ok := s.metas[key]; ok {
+		applyMeta(s.agent(key), m)
+	}
+}
+
+// applyMeta copies a subagent's metadata onto its record.
+func applyMeta(a *Agent, m transcript.Meta) {
+	a.Type = m.AgentType
+	a.Finished = m.Finished
+	if m.Description != "" {
+		a.Task = m.Description
+	}
+}
+
+// applyEvent folds one event into a.
+func (s *State) applyEvent(a *Agent, e *transcript.Event) {
+	if !e.Time.IsZero() {
+		if a.FirstSeen.IsZero() || e.Time.Before(a.FirstSeen) {
+			a.FirstSeen = e.Time
+		}
+		if e.Time.After(a.LastActive) {
+			a.LastActive = e.Time
+		}
+	}
+
+	switch e.Kind {
+	case transcript.KindPrompt:
+		if a.Task == "" {
+			a.Task = e.Text
+		}
+		a.TurnOpen, a.Error = true, ""
+
+	case transcript.KindToolUse:
+		a.TurnOpen, a.Error = true, ""
+		a.ToolCalls++
+		a.Tools = append(a.Tools, ToolCall{ID: e.ToolID, Tool: e.Tool, Summary: e.Summary, Start: e.Time})
+		if n := len(a.Tools) - maxTools; n > 0 {
+			a.Tools = append(a.Tools[:0], a.Tools[n:]...)
+		}
+		a.CurrentTool = e.Tool
+
+	case transcript.KindToolResult:
+		a.Error = ""
+		if e.IsError {
+			a.Failures++
+		}
+		if c := findPending(a.Tools, e.ToolID); c != nil {
+			c.End, c.Outcome = e.Time, Succeeded
+			if e.IsError {
+				c.Outcome = Failed
+			}
+		}
+		a.CurrentTool = latestPending(a.Tools)
+
+	case transcript.KindFileChange:
+		a.Error = ""
+		f, ok := a.Files[e.Path]
+		if !ok {
+			f = &FileStat{}
+			a.Files[e.Path] = f
+		}
+		f.Added += e.Added
+		f.Removed += e.Removed
+		f.Changes++
+		a.Added += e.Added
+		a.Removed += e.Removed
+
+	case transcript.KindTurnEnd:
+		closeTurn(a)
+
+	case transcript.KindTitle:
+		a.Title = e.Text
+
+	case transcript.KindAPIError:
+		a.Error = "API error"
+
+	case transcript.KindInterrupt:
+		switch e.Cause {
+		case transcript.CauseAgentsKilled:
+			// Recorded in the main transcript; it stops the session's
+			// subagents, not the main agent's turn.
+			if a.ID.SubagentID == "" && e.Time.After(s.kills[a.ID.SessionID]) {
+				s.kills[a.ID.SessionID] = e.Time
+				s.refreshKilled(a.ID.SessionID)
+			}
+		case transcript.CauseStopHook:
+			closeTurn(a)
+			a.Error = "stopped by a Stop hook"
+		default: // the human stopped it
+			closeTurn(a)
+		}
+	}
+}
+
+// closeTurn marks a's turn as handed back to the human. Calls still
+// pending will get no result.
+func closeTurn(a *Agent) {
+	a.TurnOpen = false
+	a.CurrentTool = ""
+	for i := range a.Tools {
+		if a.Tools[i].Outcome == Pending {
+			a.Tools[i].Outcome = Abandoned
+		}
+	}
+}
+
+// refreshKilled recomputes Killed for every subagent of session, after
+// the session's kill time changed.
+func (s *State) refreshKilled(session string) {
+	for key, a := range s.agents {
+		if key.SessionID == session && key.SubagentID != "" {
+			s.updateKilled(a)
+		}
+	}
+}
+
+// updateKilled recomputes Killed for subagent a. It counts as killed if
+// its session killed agents after a's last activity and a had not
+// finished. Transcripts are read in any order, so a kill can be seen
+// before or after the subagent's own events.
+func (s *State) updateKilled(a *Agent) {
+	kill, ok := s.kills[a.ID.SessionID]
+	a.Killed = ok && !a.Finished && !a.LastActive.After(kill)
+}
+
+// findPending returns the pending call with id, searching newest first, or
+// nil if it is not there (never seen, or trimmed).
+func findPending(tools []ToolCall, id string) *ToolCall {
+	for i, c := range slices.Backward(tools) {
+		if c.ID == id && c.Outcome == Pending {
+			return &tools[i]
+		}
+	}
+	return nil
+}
+
+// latestPending returns the tool name of the newest pending call, or "".
+func latestPending(tools []ToolCall) string {
+	for _, c := range slices.Backward(tools) {
+		if c.Outcome == Pending {
+			return c.Tool
+		}
+	}
+	return ""
+}
