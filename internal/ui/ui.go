@@ -43,15 +43,24 @@ type Model struct {
 	selected collector.AgentKey
 	cursor   int
 	offset   int
+
+	sortCol string // title of the column rows are sorted by
+	sortRev bool   // reverse the column's natural order
+	grouped bool   // group rows by task
+
+	// Filters. Zero values show everything.
+	statusFilter   store.Status
+	worktreeFilter string // a worktree label, as the table shows it
 }
 
 // New returns a dashboard model that shows snapshots from src.
 func New(src SnapshotSource, opts Options) Model {
 	return Model{
-		src:  src,
-		opts: opts,
-		snap: src.Load(),
-		now:  time.Now(),
+		src:     src,
+		opts:    opts,
+		snap:    src.Load(),
+		now:     time.Now(),
+		sortCol: defaultSort,
 	}
 }
 
@@ -79,26 +88,48 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.sync(), nil
 
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return m, tea.Quit
-		case "j", "down":
-			return m.move(1), nil
-		case "k", "up":
-			return m.move(-1), nil
-		}
+		return m.listKey(msg)
 	}
 	return m, nil
 }
 
-// move shifts the selection by delta rows, stopping at either end.
+// listKey handles a key press in the agent list.
+func (m Model) listKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch actionFor(msg.String()) {
+	case actQuit:
+		return m, tea.Quit
+	case actDown:
+		m = m.move(1)
+	case actUp:
+		m = m.move(-1)
+	case actSortPrev:
+		m = m.cycleSort(-1)
+	case actSortNext:
+		m = m.cycleSort(1)
+	case actReverse:
+		m.sortRev = !m.sortRev
+	case actStatus:
+		m = m.cycleStatus()
+	case actWorktree:
+		m = m.cycleWorktree()
+	case actGroup:
+		m.grouped = !m.grouped
+	case actClear:
+		m.statusFilter, m.worktreeFilter = 0, ""
+	}
+	return m.sync(), nil
+}
+
+// move shifts the selection by delta agents, skipping group headers and
+// stopping at either end.
 func (m Model) move(delta int) Model {
 	rs := m.rows()
-	if len(rs) == 0 {
-		return m
+	for i := m.cursor + delta; i >= 0 && i < len(rs); i += delta {
+		if rs[i].agent != nil {
+			m.cursor, m.selected = i, rs[i].agent.ID
+			break
+		}
 	}
-	m.cursor = min(max(m.cursor+delta, 0), len(rs)-1)
-	m.selected = rs[m.cursor].agent.ID
 	return m.sync()
 }
 
@@ -113,11 +144,15 @@ func (m Model) sync() Model {
 		return m
 	}
 	m.cursor = min(m.cursor, len(rs)-1)
+	found := false
 	for i, r := range rs {
-		if r.agent.ID == m.selected {
-			m.cursor = i
+		if r.agent != nil && r.agent.ID == m.selected {
+			m.cursor, found = i, true
 			break
 		}
+	}
+	if !found {
+		m.cursor = nearestAgent(rs, m.cursor)
 	}
 	m.selected = rs[m.cursor].agent.ID
 
@@ -130,6 +165,23 @@ func (m Model) sync() Model {
 	}
 	m.offset = min(m.offset, max(len(rs)-visible, 0))
 	return m
+}
+
+// nearestAgent returns the index of the agent row at or after i, else the
+// closest one before it. rs must hold at least one agent row, which it
+// does whenever it is not empty: a group header always has members.
+func nearestAgent(rs []row, i int) int {
+	for j := i; j < len(rs); j++ {
+		if rs[j].agent != nil {
+			return j
+		}
+	}
+	for j := i - 1; j >= 0; j-- {
+		if rs[j].agent != nil {
+			return j
+		}
+	}
+	return i
 }
 
 // tableRows is how many agent rows fit on screen: the height inside the
