@@ -14,6 +14,7 @@ var (
 	colorGreen  = lipgloss.Color("2")
 	colorRed    = lipgloss.Color("1")
 	colorYellow = lipgloss.Color("3")
+	colorCyan   = lipgloss.Color("6")
 )
 
 // Text styles shared across the screen.
@@ -34,8 +35,8 @@ var (
 
 // statusStyles colours each status wherever it is shown.
 var statusStyles = map[store.Status]lipgloss.Style{
-	store.Active:   lipgloss.NewStyle().Foreground(colorGreen),
-	store.Errored:  lipgloss.NewStyle().Foreground(colorRed),
-	store.Idle:     dimStyle,
-	store.Finished: dimStyle,
+	store.Active:  lipgloss.NewStyle().Foreground(colorGreen),
+	store.Errored: lipgloss.NewStyle().Foreground(colorRed),
+	store.Done:    lipgloss.NewStyle().Foreground(colorCyan),
+	store.Idle:    dimStyle,
 }

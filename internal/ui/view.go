@@ -12,7 +12,7 @@ import (
 )
 
 // statusOrder is the order statuses appear in the header counts.
-var statusOrder = []store.Status{store.Active, store.Errored, store.Idle, store.Finished}
+var statusOrder = []store.Status{store.Active, store.Errored, store.Done, store.Idle}
 
 // View implements tea.Model. The dashboard takes over the whole terminal
 // (the alternate screen) and gives it back on exit.
