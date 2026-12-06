@@ -24,6 +24,11 @@ const (
 	// KindInterrupt is the agent being stopped before it finished; Cause
 	// says by what.
 	KindInterrupt
+	// KindCommand is a slash command the human ran, such as "/clear".
+	// Unlike a prompt it does not start a turn: built-in commands run
+	// locally, and a command that does reach the model shows up through
+	// the agent's own records.
+	KindCommand
 )
 
 var kindNames = [...]string{
@@ -35,6 +40,7 @@ var kindNames = [...]string{
 	KindTitle:      "Title",
 	KindAPIError:   "APIError",
 	KindInterrupt:  "Interrupt",
+	KindCommand:    "Command",
 }
 
 // String returns the kind's name, such as "ToolUse".
@@ -54,8 +60,8 @@ type Event struct {
 	UUID        string // the source record's uuid; empty for metadata records
 	IsSidechain bool   // produced by a subagent rather than the main agent
 
-	// Text is the prompt (Prompt), the title (Title) or the error message
-	// (APIError).
+	// Text is the prompt (Prompt), the command and its arguments
+	// (Command), the title (Title) or the error message (APIError).
 	Text string
 
 	// ToolID links a ToolUse to its ToolResult and FileChange events.
