@@ -106,8 +106,15 @@ func (m Model) render() string {
 	if m.width < frameSides || m.height < 2 {
 		return ""
 	}
-	s := m.layout()
 	w, full := m.width, m.width-frameSides
+	if a := m.selectedAgent(); m.mode == modeDetail && a != nil {
+		h := m.height - 2
+		return strings.Join(append(append(
+			[]string{edge("┌", "┐", m.title()+dimStyle.Render(" › ")+agentTag(a), m.counts(), w)},
+			boxed(m.renderDetail(a, full, h), full, h)...),
+			edge("└", "┘", footerHints(detailBindings), "", w)), "\n")
+	}
+	s := m.layout()
 
 	lines := []string{edge("┌", "┐", m.title(), m.counts(), w)}
 	lines = append(lines, boxed(m.body(full, s.tableH), full, s.tableH)...)
@@ -172,7 +179,14 @@ func (m Model) footer() string {
 	if m.worktreeFilter != "" {
 		parts = append(parts, chipStyle.Render("worktree:"+m.worktreeFilter))
 	}
-	for _, b := range bindings {
+	parts = append(parts, footerHints(bindings))
+	return strings.Join(parts, "  ")
+}
+
+// footerHints lists the labelled keys of bs, such as "esc back  q quit".
+func footerHints(bs []binding) string {
+	var parts []string
+	for _, b := range bs {
 		if b.label != "" {
 			parts = append(parts, hint(b.label, b.desc))
 		}
