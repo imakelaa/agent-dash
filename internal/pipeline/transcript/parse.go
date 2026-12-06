@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -92,6 +93,16 @@ const (
 	interruptPrefix        = "[Request interrupted"
 	interruptToolUsePrefix = "[Request interrupted by user for tool use"
 )
+
+// Tags Claude Code wraps a slash command in when it records it as a user
+// message, such as "<command-name>/clear</command-name>". The tags come in
+// either order, so a record is a command when it starts with any of them.
+var (
+	commandNameRe = regexp.MustCompile(`(?s)<command-name>(.*?)</command-name>`)
+	commandArgsRe = regexp.MustCompile(`(?s)<command-args>(.*?)</command-args>`)
+)
+
+const commandTagPrefix = "<command-"
 
 // ParseLine translates one transcript line into events. Blank lines and
 // record types the parser does not know return no events and no error, so
@@ -220,8 +231,36 @@ func parseUser(rec *record, base Event) ([]Event, error) {
 		base.Kind, base.Cause = KindInterrupt, CauseUser
 		return []Event{base}, nil
 	}
+	if cmd, ok := parseCommand(text); ok {
+		base.Kind, base.Text = KindCommand, cmd
+		return []Event{base}, nil
+	}
 	base.Kind, base.Text = KindPrompt, text
 	return []Event{base}, nil
+}
+
+// parseCommand turns a recorded slash command into the line the human
+// typed, such as "/cd ../other". It reports false for text that is not a
+// command, including prompts that merely mention one.
+func parseCommand(text string) (string, bool) {
+	if !strings.HasPrefix(strings.TrimSpace(text), commandTagPrefix) {
+		return "", false
+	}
+	m := commandNameRe.FindStringSubmatch(text)
+	if m == nil {
+		return "", false
+	}
+	name := strings.TrimSpace(m[1])
+	if name == "" {
+		return "", false
+	}
+	if !strings.HasPrefix(name, "/") {
+		name = "/" + name
+	}
+	if a := commandArgsRe.FindStringSubmatch(text); a != nil {
+		name += " " + a[1]
+	}
+	return strings.Join(strings.Fields(name), " "), true
 }
 
 // parseToolUseResult returns the files a tool call changed: Edit and Write

@@ -79,6 +79,32 @@ func TestPromptSetsTaskOnce(t *testing.T) {
 	}
 }
 
+func command(sec int, text string) tr.Event {
+	return tr.Event{Kind: tr.KindCommand, Time: at(sec), Text: text}
+}
+
+func TestCommandIsTaskUntilPrompt(t *testing.T) {
+	s := apply(update(mainKey, command(1, "/clear")))
+	a := s.Agent(mainKey)
+	if a.Task != "/clear" {
+		t.Errorf("Task = %q, want the command", a.Task)
+	}
+	if a.TurnOpen {
+		t.Error("TurnOpen = true after a command alone")
+	}
+	if !a.LastActive.Equal(at(1)) {
+		t.Errorf("LastActive = %v, want the command's time", a.LastActive)
+	}
+
+	s.Apply(update(mainKey, prompt(2, "fix the bug"), command(3, "/model")))
+	if a = s.Agent(mainKey); a.Task != "fix the bug" {
+		t.Errorf("Task = %q, want the prompt to replace the command", a.Task)
+	}
+	if !a.TurnOpen {
+		t.Error("TurnOpen = false: a command must not close the prompt's turn")
+	}
+}
+
 func TestToolCalls(t *testing.T) {
 	s := apply(update(mainKey,
 		prompt(0, "p"),

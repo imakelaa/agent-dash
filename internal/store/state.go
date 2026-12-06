@@ -76,9 +76,12 @@ type Agent struct {
 	Branch   string // empty if unknown or detached
 
 	// Task is what the agent was asked to do: a subagent's description
-	// from its parent, else the first prompt.
+	// from its parent, else the first prompt, else the first slash
+	// command, such as "/clear".
 	Task  string
 	Title string // the session's display title; empty if none yet
+
+	taskIsCommand bool // Task came from a slash command; a prompt replaces it
 
 	CurrentTool string // the latest call still running; empty if none
 
@@ -223,7 +226,7 @@ func applyMeta(a *Agent, m transcript.Meta) {
 	a.Type = m.AgentType
 	a.Finished = m.Finished
 	if m.Description != "" {
-		a.Task = m.Description
+		a.Task, a.taskIsCommand = m.Description, false
 	}
 }
 
@@ -243,10 +246,18 @@ func (s *State) applyEvent(a *Agent, e *transcript.Event) {
 
 	switch e.Kind {
 	case transcript.KindPrompt:
-		if a.Task == "" {
-			a.Task = e.Text
+		if a.Task == "" || a.taskIsCommand {
+			a.Task, a.taskIsCommand = e.Text, false
 		}
 		a.TurnOpen, a.Interrupted, a.Error = true, false, ""
+
+	case transcript.KindCommand:
+		// A command is the task only until a prompt or a parent's
+		// description arrives. It leaves the turn state alone, so a
+		// local command such as /clear does not mark the agent active.
+		if a.Task == "" {
+			a.Task, a.taskIsCommand = e.Text, true
+		}
 
 	case transcript.KindToolUse:
 		a.TurnOpen, a.Interrupted, a.Error = true, false, ""

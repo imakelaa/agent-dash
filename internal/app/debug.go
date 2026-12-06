@@ -90,7 +90,7 @@ func agentLabel(s collector.Source) string {
 // detail is the kind-specific part of an event line.
 func detail(e transcript.Event, worktree string) string {
 	switch e.Kind {
-	case transcript.KindPrompt, transcript.KindTitle, transcript.KindAPIError:
+	case transcript.KindPrompt, transcript.KindCommand, transcript.KindTitle, transcript.KindAPIError:
 		return fmt.Sprintf("%q", truncate(e.Text, maxTextRunes))
 	case transcript.KindToolUse:
 		return strings.TrimSpace(e.Tool + " " + truncate(e.Summary, maxSummaryRunes))
