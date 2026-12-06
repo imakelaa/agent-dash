@@ -80,10 +80,13 @@ type Agent struct {
 	LastActive time.Time // latest event time
 
 	// Inputs to Status.
-	TurnOpen bool   // working on a prompt: not handed back to the human
-	Error    string // why the agent is errored; empty if it is not
-	Finished bool   // a subagent's metadata says it is done
-	Killed   bool   // a subagent stopped by its session killing agents
+	TurnOpen bool // working on a prompt: not handed back to the human
+	// Interrupted means the human stopped the last turn, so it ended
+	// without being completed.
+	Interrupted bool
+	Error       string // why the agent is errored; empty if it is not
+	Finished    bool   // a subagent's metadata says it is done
+	Killed      bool   // a subagent stopped by its session killing agents
 }
 
 // Parent returns the main agent of a subagent's session. ok is false for
@@ -200,10 +203,10 @@ func (s *State) applyEvent(a *Agent, e *transcript.Event) {
 		if a.Task == "" {
 			a.Task = e.Text
 		}
-		a.TurnOpen, a.Error = true, ""
+		a.TurnOpen, a.Interrupted, a.Error = true, false, ""
 
 	case transcript.KindToolUse:
-		a.TurnOpen, a.Error = true, ""
+		a.TurnOpen, a.Interrupted, a.Error = true, false, ""
 		a.ToolCalls++
 		a.Tools = append(a.Tools, ToolCall{ID: e.ToolID, Tool: e.Tool, Summary: e.Summary, Start: e.Time})
 		if n := len(a.Tools) - maxTools; n > 0 {
@@ -260,6 +263,7 @@ func (s *State) applyEvent(a *Agent, e *transcript.Event) {
 			a.Error = "stopped by a Stop hook"
 		default: // the human stopped it
 			closeTurn(a)
+			a.Interrupted = true
 		}
 	}
 }

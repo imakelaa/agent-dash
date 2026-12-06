@@ -22,6 +22,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/imakelaa/agent-dash/internal/config"
+	"github.com/imakelaa/agent-dash/internal/pipeline"
+	"github.com/imakelaa/agent-dash/internal/pipeline/collector"
+	"github.com/imakelaa/agent-dash/internal/pipeline/resolver"
 	"github.com/imakelaa/agent-dash/internal/store"
 	"github.com/imakelaa/agent-dash/internal/ui"
 )
@@ -211,7 +214,7 @@ func (c *cli) runDash(ctx context.Context, args []string) int {
 	if cfg.DebugEvents {
 		err = runDebugEvents(ctx, cfg, logger, c.stderr)
 	} else {
-		err = runTUI(ctx, cfg, c.stdin, c.stdout)
+		err = runTUI(ctx, cfg, logger, c.stdin, c.stdout)
 	}
 	if err != nil {
 		logger.Error("exited with error", "err", err)
@@ -291,11 +294,41 @@ func setupLogging(path string) (*slog.Logger, func(), error) {
 	return logger, func() { f.Close() }, nil
 }
 
-// runTUI runs the dashboard until the user quits or ctx is cancelled.
-func runTUI(ctx context.Context, cfg config.Config, stdin io.Reader, stdout io.Writer) error {
-	// TODO(phase 6): feed the publisher from the pipeline. Until then the
-	// dashboard shows an empty, never-ready snapshot.
+// newCollector returns a collector for the project's transcripts.
+func newCollector(cfg config.Config, log *slog.Logger) (*collector.Collector, error) {
+	projects := cfg.ProjectsDir()
+	resolve := func(ctx context.Context) ([]resolver.TranscriptDir, error) {
+		return resolver.FindTranscriptDirs(ctx, projects, cfg.ProjectDir)
+	}
+	c, err := collector.New(projects, resolve, log)
+	if err != nil {
+		return nil, fmt.Errorf("starting collector: %w", err)
+	}
+	return c, nil
+}
+
+// runTUI runs the dashboard until the user quits or ctx is cancelled. The
+// pipeline runs in the background: the collector tails transcripts, the
+// reducer folds its updates into snapshots, and the UI shows each one.
+func runTUI(ctx context.Context, cfg config.Config, log *slog.Logger, stdin io.Reader, stdout io.Writer) error {
+	c, err := newCollector(cfg, log)
+	if err != nil {
+		return err
+	}
 	pub := store.NewPublisher()
+	pipeCtx, stop := context.WithCancel(ctx)
+	reduced := make(chan struct{})
+	go func() {
+		defer close(reduced)
+		pipeline.Reduce(c.Run(pipeCtx), pub)
+	}()
+	// On the way out, stop the collector (which closes its channel and so
+	// ends Reduce) and wait, so nothing outlives the dashboard.
+	defer func() {
+		stop()
+		<-reduced
+	}()
+
 	model := ui.New(pub, ui.Options{
 		ProjectDir: cfg.ProjectDir,
 		IdleAfter:  cfg.IdleAfter,
@@ -304,7 +337,7 @@ func runTUI(ctx context.Context, cfg config.Config, stdin io.Reader, stdout io.W
 		tea.WithContext(ctx),
 		tea.WithInput(stdin),
 		tea.WithOutput(stdout))
-	_, err := p.Run()
+	_, err = p.Run()
 	if ctx.Err() != nil && errors.Is(err, tea.ErrProgramKilled) {
 		return nil // cancelled from outside (e.g. Ctrl-C signal): a clean exit
 	}

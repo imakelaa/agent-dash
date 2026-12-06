@@ -26,15 +26,20 @@ func TestStatus(t *testing.T) {
 		{"subagent working", subKey, []collector.Update{update(subKey, prompt(0, "p"))}, at(30), Active},
 
 		// idle
-		{"turn ended", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), turnEnd(5))}, at(6), Idle},
+		{"turn ended long ago", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), turnEnd(5))}, at(5).Add(doneFor + time.Second), Idle},
 		{"interrupted by user", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), interrupt(3, tr.CauseUser))}, at(4), Idle},
+		{"interrupted in tool use", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), interrupt(3, tr.CauseUserToolUse))}, at(4), Idle},
 		{"silent past threshold", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), toolUse(1, "t", "Bash"))}, at(122), Idle},
 		{"metadata only", subKey, []collector.Update{meta(tr.Meta{AgentType: "Explore"})}, at(0), Idle},
 
-		// finished
-		{"subagent finished", subKey, []collector.Update{update(subKey, prompt(0, "p")), meta(tr.Meta{Finished: true})}, at(1), Finished},
-		{"subagent killed", subKey, []collector.Update{update(subKey, prompt(0, "p")), kill}, at(11), Finished},
-		{"finished beats errored", subKey, []collector.Update{update(subKey, prompt(0, "p"), apiErr), meta(tr.Meta{Finished: true})}, at(3), Finished},
+		// done
+		{"turn ended", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), turnEnd(5))}, at(6), Done},
+		{"turn ended, at doneFor", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), turnEnd(5))}, at(5).Add(doneFor), Done},
+		{"done after an earlier interrupt", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), interrupt(2, tr.CauseUser), prompt(3, "go on"), turnEnd(5))}, at(6), Done},
+		{"subagent finished", subKey, []collector.Update{update(subKey, prompt(0, "p")), meta(tr.Meta{Finished: true})}, at(1), Done},
+		{"subagent finished stays done", subKey, []collector.Update{update(subKey, prompt(0, "p")), meta(tr.Meta{Finished: true})}, at(1).Add(24 * time.Hour), Done},
+		{"subagent killed", subKey, []collector.Update{update(subKey, prompt(0, "p")), kill}, at(11), Done},
+		{"done beats errored", subKey, []collector.Update{update(subKey, prompt(0, "p"), apiErr), meta(tr.Meta{Finished: true})}, at(3), Done},
 
 		// errored
 		{"api error", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), apiErr, turnEnd(3))}, at(4), Errored},

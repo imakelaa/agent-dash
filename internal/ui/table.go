@@ -326,11 +326,15 @@ func (m Model) statusCell(r row) cell {
 }
 
 // toolCell shows the newest running tool call and, once it has run for a
-// while, how long.
+// while, how long. A done agent shows its last call, dimmed.
 func (m Model) toolCell(r row) cell {
 	a := r.agent
 	if a.CurrentTool == "" {
-		return none
+		if r.status != store.Done || len(a.Tools) == 0 {
+			return none
+		}
+		last := a.Tools[len(a.Tools)-1]
+		return cell{text: dimStyle.Render(callText(last))}
 	}
 	c := cell{text: a.CurrentTool}
 	for i := len(a.Tools) - 1; i >= 0; i-- {
@@ -338,9 +342,7 @@ func (m Model) toolCell(r row) cell {
 		if call.Outcome != store.Pending {
 			continue
 		}
-		if call.Summary != "" {
-			c.text += " " + call.Summary
-		}
+		c.text = callText(call)
 		if d := m.now.Sub(call.Start); !call.Start.IsZero() && d >= longToolCall {
 			c.tail = ago(d)
 		}
@@ -350,6 +352,14 @@ func (m Model) toolCell(r row) cell {
 		c.text, c.tail = dimStyle.Render(c.text), dimStyle.Render(c.tail)
 	}
 	return c
+}
+
+// callText names a tool call and what it did, such as "Bash go test ./...".
+func callText(c store.ToolCall) string {
+	if c.Summary == "" {
+		return c.Tool
+	}
+	return c.Tool + " " + c.Summary
 }
 
 func (m Model) filesCell(r row) cell {
@@ -389,18 +399,18 @@ func (m Model) lastCell(r row) cell {
 
 // statusGlyphs mark each status at a glance.
 var statusGlyphs = map[store.Status]string{
-	store.Active:   "●",
-	store.Errored:  "✗",
-	store.Idle:     "○",
-	store.Finished: "✓",
+	store.Active:  "●",
+	store.Errored: "✗",
+	store.Done:    "✓",
+	store.Idle:    "○",
 }
 
 // statusRank orders statuses by urgency for sorting.
 var statusRank = map[store.Status]int{
-	store.Errored:  0,
-	store.Active:   1,
-	store.Idle:     2,
-	store.Finished: 3,
+	store.Errored: 0,
+	store.Active:  1,
+	store.Done:    2,
+	store.Idle:    3,
 }
 
 // Column orderings. See column.cmp.
