@@ -44,9 +44,9 @@ make check    # vet, tests (with -race), gofmt and go.mod checks
 
 ## Dashboard Screenshots
 Dashboard:
-![image](./images/readme/dashv1.png)
+![image](./images/readme/dashview.png)
 Detail View:
-![image](./images/readme/detailv1.png)
+![image](./images/readme/detailview.png)
 
 ## Current Scope
 Currently (as of Dec 5 2026):
