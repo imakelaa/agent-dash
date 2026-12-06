@@ -25,6 +25,14 @@ type Options struct {
 	IdleAfter time.Duration
 }
 
+// mode says which screen the model shows.
+type mode uint8
+
+const (
+	modeList   mode = iota // the agent table and panels
+	modeDetail             // the selected agent's details
+)
+
 // Model is the root Bubble Tea model for the dashboard.
 type Model struct {
 	src  SnapshotSource
@@ -36,6 +44,7 @@ type Model struct {
 	now time.Time
 
 	width, height int // terminal size; zero until the first resize
+	mode          mode
 
 	// The selection follows an agent, not a line, so it stays put when
 	// rows reorder. cursor is the selected agent's row index; offset is
@@ -90,6 +99,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.sync(), nil
 
 	case tea.KeyPressMsg:
+		if m.mode == modeDetail {
+			return m.detailKey(msg)
+		}
 		return m.listKey(msg)
 	}
 	return m, nil
@@ -97,9 +109,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // listKey handles a key press in the agent list.
 func (m Model) listKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch actionFor(msg.String()) {
+	switch actionFor(bindings, msg.String()) {
 	case actQuit:
 		return m, tea.Quit
+	case actOpen:
+		if m.selectedAgent() != nil {
+			m.mode = modeDetail
+		}
 	case actDown:
 		m = m.move(1)
 	case actUp:
@@ -124,6 +140,18 @@ func (m Model) listKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m.sync(), nil
 }
 
+// detailKey handles a key press in the detail view. Leaving it keeps the
+// list's cursor, sort and filters as they were.
+func (m Model) detailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch actionFor(detailBindings, msg.String()) {
+	case actQuit:
+		return m, tea.Quit
+	case actBack:
+		m.mode = modeList
+	}
+	return m, nil
+}
+
 // move shifts the selection by delta agents, skipping group headers and
 // stopping at either end.
 func (m Model) move(delta int) Model {
@@ -142,6 +170,11 @@ func (m Model) move(delta int) Model {
 // selected agent is gone, the selection moves to whatever row now holds
 // its place.
 func (m Model) sync() Model {
+	// The detail view needs its agent; if it is gone (its transcript was
+	// reset, say), fall back to the list.
+	if m.mode == modeDetail && m.selectedAgent() == nil {
+		m.mode = modeList
+	}
 	rs := m.rows()
 	if len(rs) == 0 {
 		m.cursor, m.offset = 0, 0
