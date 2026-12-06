@@ -31,6 +31,7 @@ var (
 	failStyle     = lipgloss.NewStyle().Foreground(colorRed)
 	groupStyle    = lipgloss.NewStyle().Bold(true)
 	chipStyle     = lipgloss.NewStyle().Foreground(colorYellow)
+	warnStyle     = lipgloss.NewStyle().Foreground(colorYellow)
 )
 
 // statusStyles colours each status wherever it is shown.
