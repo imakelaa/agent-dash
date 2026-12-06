@@ -11,7 +11,6 @@ import (
 
 	"github.com/imakelaa/agent-dash/internal/config"
 	"github.com/imakelaa/agent-dash/internal/pipeline/collector"
-	"github.com/imakelaa/agent-dash/internal/pipeline/resolver"
 	"github.com/imakelaa/agent-dash/internal/pipeline/transcript"
 )
 
@@ -30,13 +29,9 @@ func runDebugEvents(ctx context.Context, cfg config.Config, log *slog.Logger, w 
 	fmt.Fprintf(w, "agent-dash: debug events for %s (agent home %s); press Ctrl-C to stop\n",
 		cfg.ProjectDir, cfg.LocalCodingAgentDir)
 
-	projects := cfg.ProjectsDir()
-	resolve := func(ctx context.Context) ([]resolver.TranscriptDir, error) {
-		return resolver.FindTranscriptDirs(ctx, projects, cfg.ProjectDir)
-	}
-	c, err := collector.New(projects, resolve, log)
+	c, err := newCollector(cfg, log)
 	if err != nil {
-		return fmt.Errorf("starting collector: %w", err)
+		return err
 	}
 	for u := range c.Run(ctx) {
 		for _, line := range formatUpdate(u) {

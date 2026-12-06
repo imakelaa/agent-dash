@@ -280,19 +280,41 @@ func groupHeader(r row, w int) string {
 var none = cell{text: dimStyle.Render("—")}
 
 func (m Model) agentCell(r row) cell {
-	a := r.agent
+	if _, ok := r.agent.Parent(); ok {
+		return cell{text: dimStyle.Render("└ ") + agentType(r.agent)}
+	}
+	return cell{text: shortID(r.agent)}
+}
+
+// shortIDLen is how many characters of a session ID name it on screen.
+const shortIDLen = 6
+
+// shortSession shortens a session ID for display.
+func shortSession(id string) string {
+	if len(id) > shortIDLen {
+		return id[:shortIDLen]
+	}
+	return id
+}
+
+// shortID is the agent's session ID, shortened.
+func shortID(a *store.Agent) string { return shortSession(a.ID.SessionID) }
+
+// agentType is a subagent's type, such as "Explore".
+func agentType(a *store.Agent) string {
+	if a.Type == "" {
+		return "agent"
+	}
+	return a.Type
+}
+
+// agentTag names an agent outside the table's tree: the short session ID,
+// plus the type for a subagent, such as "a1f3c2 Explore".
+func agentTag(a *store.Agent) string {
 	if _, ok := a.Parent(); ok {
-		typ := a.Type
-		if typ == "" {
-			typ = "agent"
-		}
-		return cell{text: dimStyle.Render("└ ") + typ}
+		return shortID(a) + " " + agentType(a)
 	}
-	id := a.ID.SessionID
-	if len(id) > 6 {
-		id = id[:6]
-	}
-	return cell{text: id}
+	return shortID(a)
 }
 
 // worktreeLabel names a checkout: "main" for the project's main worktree,
@@ -326,11 +348,15 @@ func (m Model) statusCell(r row) cell {
 }
 
 // toolCell shows the newest running tool call and, once it has run for a
-// while, how long.
+// while, how long. A done agent shows its last call, dimmed.
 func (m Model) toolCell(r row) cell {
 	a := r.agent
 	if a.CurrentTool == "" {
-		return none
+		if r.status != store.Done || len(a.Tools) == 0 {
+			return none
+		}
+		last := a.Tools[len(a.Tools)-1]
+		return cell{text: dimStyle.Render(callText(last))}
 	}
 	c := cell{text: a.CurrentTool}
 	for i := len(a.Tools) - 1; i >= 0; i-- {
@@ -338,9 +364,7 @@ func (m Model) toolCell(r row) cell {
 		if call.Outcome != store.Pending {
 			continue
 		}
-		if call.Summary != "" {
-			c.text += " " + call.Summary
-		}
+		c.text = callText(call)
 		if d := m.now.Sub(call.Start); !call.Start.IsZero() && d >= longToolCall {
 			c.tail = ago(d)
 		}
@@ -350,6 +374,14 @@ func (m Model) toolCell(r row) cell {
 		c.text, c.tail = dimStyle.Render(c.text), dimStyle.Render(c.tail)
 	}
 	return c
+}
+
+// callText names a tool call and what it did, such as "Bash go test ./...".
+func callText(c store.ToolCall) string {
+	if c.Summary == "" {
+		return c.Tool
+	}
+	return c.Tool + " " + c.Summary
 }
 
 func (m Model) filesCell(r row) cell {
@@ -389,18 +421,18 @@ func (m Model) lastCell(r row) cell {
 
 // statusGlyphs mark each status at a glance.
 var statusGlyphs = map[store.Status]string{
-	store.Active:   "●",
-	store.Errored:  "✗",
-	store.Idle:     "○",
-	store.Finished: "✓",
+	store.Active:  "●",
+	store.Errored: "✗",
+	store.Done:    "✓",
+	store.Idle:    "○",
 }
 
 // statusRank orders statuses by urgency for sorting.
 var statusRank = map[store.Status]int{
-	store.Errored:  0,
-	store.Active:   1,
-	store.Idle:     2,
-	store.Finished: 3,
+	store.Errored: 0,
+	store.Active:  1,
+	store.Done:    2,
+	store.Idle:    3,
 }
 
 // Column orderings. See column.cmp.
