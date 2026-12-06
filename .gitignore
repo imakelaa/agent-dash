@@ -1,0 +1,11 @@
+personal_notes/*
+
+# build output
+/bin/
+/dist/
+coverage.out
+
+# python exploration scripts
+__pycache__/
+
+
