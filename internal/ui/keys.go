@@ -15,6 +15,9 @@ const (
 	actStatus
 	actWorktree
 	actGroup
+	actEvents
+	actOpen
+	actBack
 	actClear
 )
 
@@ -30,6 +33,7 @@ type binding struct {
 // footer is drawn from it, so the two cannot drift apart.
 var bindings = []binding{
 	{keys: []string{"j", "down"}, label: "j/k", desc: "move", act: actDown},
+	{keys: []string{"enter"}, label: "enter", desc: "detail", act: actOpen},
 	{keys: []string{"k", "up"}, act: actUp},
 	{keys: []string{"<"}, label: "</>", desc: "sort", act: actSortPrev},
 	{keys: []string{">"}, act: actSortNext},
@@ -37,13 +41,20 @@ var bindings = []binding{
 	{keys: []string{"f"}, label: "f", desc: "status", act: actStatus},
 	{keys: []string{"w"}, label: "w", desc: "worktree", act: actWorktree},
 	{keys: []string{"g"}, label: "g", desc: "group", act: actGroup},
+	{keys: []string{"e"}, label: "e", desc: "events", act: actEvents},
 	{keys: []string{"esc"}, label: "esc", desc: "clear", act: actClear},
 	{keys: []string{"q", "ctrl+c"}, label: "q", desc: "quit", act: actQuit},
 }
 
-// actionFor returns the action bound to key, or actNone.
-func actionFor(key string) action {
-	for _, b := range bindings {
+// detailBindings are the keys of the detail view.
+var detailBindings = []binding{
+	{keys: []string{"esc", "backspace"}, label: "esc", desc: "back", act: actBack},
+	{keys: []string{"q", "ctrl+c"}, label: "q", desc: "quit", act: actQuit},
+}
+
+// actionFor returns the action bound to key in bs, or actNone.
+func actionFor(bs []binding, key string) action {
+	for _, b := range bs {
 		for _, k := range b.keys {
 			if k == key {
 				return b.act

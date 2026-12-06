@@ -101,44 +101,57 @@ func encode(path string) string {
 	return string(b)
 }
 
-// verify reads the cwd recorded in dir's transcripts and reports whether it
-// lies inside root or one of its worktrees. It returns the cwd it found
-// (empty if none) so the caller can tell "no evidence" from "evidence
-// against".
+// verify reads the cwds recorded in dir's transcripts and reports whether
+// any lies inside root or one of its worktrees. One matching transcript is
+// enough: a session can start elsewhere and move into the project (e.g.
+// with /cd), so its first cwd points outside even though the folder is
+// ours. It returns the cwd it judged by (empty if none was found) so the
+// caller can tell "no evidence" from "evidence against".
 func verify(dir, root string, wts []worktree) (cwd string, ok bool) {
-	cwd = readCwd(dir)
-	if cwd == "" {
-		return "", false
-	}
-	if within(root, cwd) {
-		return cwd, true
-	}
-	for _, wt := range wts {
-		if within(wt.path, cwd) {
-			return cwd, true
+	cwds := readCwds(dir)
+	for _, c := range cwds {
+		if inProject(c, root, wts) {
+			return c, true
 		}
 	}
-	return cwd, false
+	if len(cwds) == 0 {
+		return "", false
+	}
+	return cwds[0], false
 }
 
-// readCwd returns the first cwd field found in the .jsonl files directly in
-// dir, or "" if none is found within the read limits. Only the cwd field
-// is decoded; transcript contents are never kept or logged.
-func readCwd(dir string) string {
+// inProject reports whether path lies inside root or one of its worktrees.
+func inProject(path, root string, wts []worktree) bool {
+	if within(root, path) {
+		return true
+	}
+	for _, wt := range wts {
+		if within(wt.path, path) {
+			return true
+		}
+	}
+	return false
+}
+
+// readCwds returns the first cwd field of each .jsonl file directly in dir,
+// skipping files with none, within the read limits. Only the cwd field is
+// decoded; transcript contents are never kept or logged.
+func readCwds(dir string) []string {
 	files, err := filepath.Glob(filepath.Join(dir, "*.jsonl"))
 	if err != nil {
-		return ""
+		return nil
 	}
 	sort.Strings(files) // deterministic choice
 	if len(files) > maxFilesToCheck {
 		files = files[:maxFilesToCheck]
 	}
+	var cwds []string
 	for _, f := range files {
 		if cwd := readCwdFromFile(f); cwd != "" {
-			return cwd
+			cwds = append(cwds, cwd)
 		}
 	}
-	return ""
+	return cwds
 }
 
 // readCwdFromFile scans the first lines of a transcript for a cwd field.

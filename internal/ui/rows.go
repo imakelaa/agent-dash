@@ -143,7 +143,7 @@ func (m Model) cycleSort(delta int) Model {
 }
 
 // statusCycle is the order f steps through; 0 shows every status.
-var statusCycle = []store.Status{0, store.Active, store.Errored, store.Idle, store.Finished}
+var statusCycle = []store.Status{0, store.Active, store.Errored, store.Done, store.Idle}
 
 // cycleStatus shows only the next status in statusCycle.
 func (m Model) cycleStatus() Model {
