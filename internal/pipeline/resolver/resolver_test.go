@@ -120,6 +120,37 @@ func TestFindTranscriptDirsRejectsCollidingCwd(t *testing.T) {
 	}
 }
 
+// A session that started outside the project and moved in (e.g. with /cd)
+// records an outside cwd first. It must not hide the folder's other
+// sessions, even when it sorts first.
+func TestFindTranscriptDirsKeepsFolderWithMixedCwds(t *testing.T) {
+	base := canonical(t.TempDir())
+	projects := filepath.Join(base, "projects")
+	root := filepath.Join(base, "code", "repo")
+	dir := filepath.Join(projects, encode(root))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"aaa-moved-in.jsonl": `{"cwd":"` + base + `"}` + "\n",
+		"bbb-native.jsonl":   `{"cwd":"` + root + `"}` + "\n",
+	}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := findTranscriptDirs(projects, root, []worktree{{path: root, branch: "main"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []TranscriptDir{{Path: dir, Worktree: root, Branch: "main"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
 func TestFindTranscriptDirsKeepsUnverifiedExactMatch(t *testing.T) {
 	base := canonical(t.TempDir())
 	projects := filepath.Join(base, "projects")
