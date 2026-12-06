@@ -48,6 +48,8 @@ type Model struct {
 	sortRev bool   // reverse the column's natural order
 	grouped bool   // group rows by task
 
+	eventsSelected bool // limit the events panel to the selected agent
+
 	// Filters. Zero values show everything.
 	statusFilter   store.Status
 	worktreeFilter string // a worktree label, as the table shows it
@@ -114,6 +116,8 @@ func (m Model) listKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m = m.cycleWorktree()
 	case actGroup:
 		m.grouped = !m.grouped
+	case actEvents:
+		m.eventsSelected = !m.eventsSelected
 	case actClear:
 		m.statusFilter, m.worktreeFilter = 0, ""
 	}
@@ -184,6 +188,16 @@ func nearestAgent(rs []row, i int) int {
 	return i
 }
 
-// tableRows is how many agent rows fit on screen: the height inside the
-// frame, less the table's header line.
-func (m Model) tableRows() int { return m.height - 2 - 1 }
+// tableRows is how many rows fit in the table band, below its header.
+func (m Model) tableRows() int { return m.layout().tableH - 1 }
+
+// selectedAgent returns the agent under the cursor, or nil if there is
+// none.
+func (m Model) selectedAgent() *store.Agent {
+	for i := range m.snap.Agents {
+		if m.snap.Agents[i].ID == m.selected {
+			return &m.snap.Agents[i]
+		}
+	}
+	return nil
+}

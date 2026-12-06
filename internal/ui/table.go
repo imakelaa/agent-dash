@@ -280,19 +280,41 @@ func groupHeader(r row, w int) string {
 var none = cell{text: dimStyle.Render("—")}
 
 func (m Model) agentCell(r row) cell {
-	a := r.agent
+	if _, ok := r.agent.Parent(); ok {
+		return cell{text: dimStyle.Render("└ ") + agentType(r.agent)}
+	}
+	return cell{text: shortID(r.agent)}
+}
+
+// shortIDLen is how many characters of a session ID name it on screen.
+const shortIDLen = 6
+
+// shortSession shortens a session ID for display.
+func shortSession(id string) string {
+	if len(id) > shortIDLen {
+		return id[:shortIDLen]
+	}
+	return id
+}
+
+// shortID is the agent's session ID, shortened.
+func shortID(a *store.Agent) string { return shortSession(a.ID.SessionID) }
+
+// agentType is a subagent's type, such as "Explore".
+func agentType(a *store.Agent) string {
+	if a.Type == "" {
+		return "agent"
+	}
+	return a.Type
+}
+
+// agentTag names an agent outside the table's tree: the short session ID,
+// plus the type for a subagent, such as "a1f3c2 Explore".
+func agentTag(a *store.Agent) string {
 	if _, ok := a.Parent(); ok {
-		typ := a.Type
-		if typ == "" {
-			typ = "agent"
-		}
-		return cell{text: dimStyle.Render("└ ") + typ}
+		return shortID(a) + " " + agentType(a)
 	}
-	id := a.ID.SessionID
-	if len(id) > 6 {
-		id = id[:6]
-	}
-	return cell{text: id}
+	return shortID(a)
 }
 
 // worktreeLabel names a checkout: "main" for the project's main worktree,
