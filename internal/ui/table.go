@@ -294,7 +294,7 @@ func groupHeader(r row, w int) string {
 	}
 	marker := ""
 	if r.userOther {
-		marker = markerStyle.Render(userOtherMarker)
+		marker = markerStyle.Render(rowMarker)
 	}
 	return fit(marker+groupStyle.Render("▸ "+task)+dimStyle.Render(fmt.Sprintf(" · %d %s", r.count, agents)), w)
 }
@@ -304,12 +304,13 @@ var none = cell{text: dimStyle.Render("—")}
 
 func (m Model) agentCell(r row) cell {
 	if r.agent.IsUserOther() {
-		return cell{text: markerStyle.Render(userOtherMarker) + shortID(r.agent)}
+		return cell{text: markerStyle.Render(rowMarker) + shortID(r.agent)}
 	}
+	marker := statusStyles[r.status].Render(rowMarker)
 	if _, ok := r.agent.Parent(); ok {
-		return cell{text: dimStyle.Render("└ ") + agentType(r.agent)}
+		return cell{text: marker + dimStyle.Render("└ ") + agentType(r.agent)}
 	}
-	return cell{text: shortID(r.agent)}
+	return cell{text: marker + shortID(r.agent)}
 }
 
 // shortIDLen is how many characters of a session ID name it on screen.
