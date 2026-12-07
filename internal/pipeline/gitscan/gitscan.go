@@ -74,8 +74,9 @@ func (p *Poller) Notify(busy bool) {
 }
 
 // Run scans until ctx is cancelled, sending each non-empty set of changes
-// to out. The first set is the baseline: files already changed at
-// startup. Scans never overlap: a slow scan delays the next one.
+// to out. The first set is the baseline, files already changed at startup,
+// and is sent even when empty, so the receiver knows the baseline is
+// complete. Scans never overlap: a slow scan delays the next one.
 //
 // If the worktree is missing or is not a git repository, Run logs it once
 // and returns. Later git errors are logged once per run of failures, and
@@ -103,7 +104,7 @@ func (p *Poller) Run(ctx context.Context, out chan<- []attribution.Change) {
 		default:
 			failing = false
 		}
-		if len(changes) > 0 {
+		if first || len(changes) > 0 {
 			if !first {
 				p.touch()
 			}
