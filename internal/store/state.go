@@ -127,6 +127,7 @@ type State struct {
 
 	activity *attribution.Index // recent Bash calls and reported changes
 	latest   time.Time          // newest event time seen
+	pruning  bool               // StartPruning was called
 	pruned   time.Time          // latest, when activity was last pruned
 }
 
@@ -149,10 +150,13 @@ func (s *State) Len() int { return len(s.agents) }
 // Activity returns the index of recent agent activity, for matching disk
 // changes. Like State, it belongs to the goroutine that applies updates.
 //
-// During the startup read it keeps everything read, so changes already on
-// disk at startup can be matched against it once Ready. Pruning starts
-// with the first update after that.
+// It keeps everything until StartPruning, so changes already on disk at
+// startup can be matched against the whole startup read.
 func (s *State) Activity() *attribution.Index { return s.activity }
+
+// StartPruning lets the activity index drop old entries from now on. Call
+// it once the changes already on disk at startup have been matched.
+func (s *State) StartPruning() { s.pruning = true }
 
 // Agent returns the live record for key, or nil. The record belongs to
 // State: callers outside the owning goroutine must use a snapshot.
@@ -185,11 +189,11 @@ func (s *State) Apply(u collector.Update) {
 	s.prune()
 }
 
-// prune drops old activity once the startup read is done, at most once
-// per pruneEvery of event time. Event time, not the wall clock, keeps
-// State deterministic.
+// prune drops old activity once pruning has started, at most once per
+// pruneEvery of event time. Event time, not the wall clock, keeps State
+// deterministic.
 func (s *State) prune() {
-	if !s.ready || s.latest.Sub(s.pruned) < pruneEvery {
+	if !s.pruning || s.latest.Sub(s.pruned) < pruneEvery {
 		return
 	}
 	s.activity.Prune(s.latest)

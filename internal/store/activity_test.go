@@ -57,22 +57,19 @@ func TestActivityRecordsBashAndExact(t *testing.T) {
 	}
 }
 
-func TestActivityKeptUntilReadyThenPruned(t *testing.T) {
+func TestActivityKeptUntilPruningStarts(t *testing.T) {
 	old := update(mainKey, fileChange(0, "e1", "/repo/old.go", 1, 0))
-	late := time.Duration(attribution.Keep + 2*pruneEvery)
-	recent := update(mainKey, fileChange(int(late/time.Second), "e2", "/repo/new.go", 1, 0))
+	late := int((attribution.Keep + 2*pruneEvery) / time.Second)
+	recent := update(mainKey, fileChange(late, "e2", "/repo/new.go", 1, 0))
 
-	s := apply(old, recent)
+	s := apply(old, recent, collector.Update{BackfillDone: true}, update(mainKey, prompt(late+1, "p")))
 	if n := len(s.Activity().Exact("/repo")); n != 2 {
-		t.Fatalf("during startup read: %d changes, want 2 (nothing pruned)", n)
+		t.Fatalf("before StartPruning: %d changes, want 2 (kept for startup matching)", n)
 	}
-	s.Apply(collector.Update{BackfillDone: true})
-	if n := len(s.Activity().Exact("/repo")); n != 2 {
-		t.Fatalf("at BackfillDone: %d changes, want 2 (kept for startup matching)", n)
-	}
-	s.Apply(update(mainKey, prompt(int(late/time.Second)+1, "p")))
+	s.StartPruning()
+	s.Apply(update(mainKey, prompt(late+2, "p")))
 	ex := s.Activity().Exact("/repo")
 	if len(ex) != 1 || ex[0].Path != "/repo/new.go" {
-		t.Errorf("after the next update: Exact = %+v, want only new.go", ex)
+		t.Errorf("after StartPruning: Exact = %+v, want only new.go", ex)
 	}
 }
