@@ -14,8 +14,9 @@ type row struct {
 	agent  *store.Agent // nil for a group header
 	status store.Status
 
-	group string // group header: the shared task
-	count int    // group header: agents in the group
+	group     string // group header: the shared task
+	count     int    // group header: agents in the group
+	userOther bool   // group header: every member is the user/other row
 }
 
 // rows returns the table's lines for the current snapshot: the agents that
@@ -137,10 +138,21 @@ func (m Model) groupByTask(rs []row) []row {
 	out := make([]row, 0, len(rs)+len(order))
 	for _, k := range order {
 		ms := members[k]
-		out = append(out, row{group: k, count: len(ms)})
+		out = append(out, row{group: k, count: len(ms), userOther: allUserOther(ms)})
 		out = append(out, nest(ms)...)
 	}
 	return out
+}
+
+// allUserOther reports whether every row in rs is the user/other row, so
+// a group header can be tinted like the rows it leads.
+func allUserOther(rs []row) bool {
+	for _, r := range rs {
+		if !r.agent.IsUserOther() {
+			return false
+		}
+	}
+	return len(rs) > 0
 }
 
 // sortColumn returns the column the table is sorted by.
