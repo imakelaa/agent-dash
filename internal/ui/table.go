@@ -156,7 +156,9 @@ func layoutColumns(cols []column, cells [][]cell, width int) (keep, widths []int
 	for i, c := range cols {
 		w := ansi.StringWidth(c.title)
 		for _, rowCells := range cells {
-			w = max(w, rowCells[i].width())
+			if rowCells != nil { // nil for dividers
+				w = max(w, rowCells[i].width())
+			}
 		}
 		want[i] = max(w, c.min)
 		if c.max > 0 {
@@ -236,6 +238,9 @@ func (m Model) renderTable(w, h int) string {
 	cols := m.columns(rs)
 	cells := make([][]cell, len(rs))
 	for i, r := range rs {
+		if r.agent == nil {
+			continue // divider: spans the row, drawn below
+		}
 		cells[i] = make([]cell, len(cols))
 		for j, c := range cols {
 			cells[i][j] = c.render(m, r)
@@ -252,6 +257,10 @@ func (m Model) renderTable(w, h int) string {
 
 	end := min(len(rs), m.offset+h-1)
 	for i := m.offset; i < end; i++ {
+		if rs[i].agent == nil {
+			lines = append(lines, sectionRule(rs[i].divider, w))
+			continue
+		}
 		parts := make([]string, len(keep))
 		for k, j := range keep {
 			parts[k] = cells[i][j].fit(widths[k], cols[j].right)
@@ -267,6 +276,14 @@ func (m Model) renderTable(w, h int) string {
 		lines = append(lines, line)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// sectionRule draws the dim divider line that opens a section, labelled
+// and w cells wide, such as "── 4h+ ago ──────".
+func sectionRule(label string, w int) string {
+	head := "── " + label + " "
+	rule := strings.Repeat("─", max(w-ansi.StringWidth(head), 0))
+	return dimStyle.Render(fit(head+rule, w))
 }
 
 // none is the placeholder for an empty cell.

@@ -4,19 +4,39 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/imakelaa/agent-dash/internal/store"
 )
 
-// row is one line of the agent table: an agent and its status.
+// row is one line of the agent table: an agent and its status, or a
+// divider that opens a section of older sessions.
 type row struct {
-	agent  *store.Agent
+	agent  *store.Agent // nil for a divider
 	status store.Status
+
+	divider string // divider: the section's label, such as "4h+ ago"
+}
+
+// section is a band of the table holding sessions last active at least
+// age ago.
+type section struct {
+	age   time.Duration
+	label string
+}
+
+// sections are the bands after the first, oldest last. Sessions active
+// more recently than the first of them sit at the top, under no divider.
+var sections = []section{
+	{4 * time.Hour, "4h+ ago"},
+	{12 * time.Hour, "12h+ ago"},
+	{24 * time.Hour, "1d+ ago"},
 }
 
 // rows returns the table's lines for the current snapshot: the agents that
 // pass the filters, ordered by the sort column with each subagent under
-// its main agent.
+// its main agent, and split into sections by when each session was last
+// active.
 func (m Model) rows() []row {
 	var rs []row
 	for i := range m.snap.Agents {
@@ -49,7 +69,58 @@ func (m Model) rows() []row {
 		return boolOrder(y.agent.IsUserOther(), x.agent.IsUserOther())
 	})
 
-	return nest(rs)
+	return m.divide(nest(rs))
+}
+
+// divide moves sorted, nested rows into sections by their session's last
+// activity, keeping their order within a section, and opens each older
+// section with a divider. A session goes by its most recent agent, so
+// subagents stay under their main agent. user/other rows stay on top,
+// outside any section.
+func (m Model) divide(rs []row) []row {
+	last := make(map[string]time.Time) // session → its latest activity
+	for _, r := range rs {
+		if s := r.agent.ID.SessionID; r.agent.LastActive.After(last[s]) {
+			last[s] = r.agent.LastActive
+		}
+	}
+	band := func(r row) int {
+		if r.agent.IsUserOther() {
+			return -1
+		}
+		return m.sectionOf(last[r.agent.ID.SessionID])
+	}
+	slices.SortStableFunc(rs, func(x, y row) int { return cmp.Compare(band(x), band(y)) })
+
+	out := make([]row, 0, len(rs)+len(sections))
+	prev := -1
+	for _, r := range rs {
+		if b := band(r); b > prev {
+			if b > 0 {
+				out = append(out, row{divider: sections[b-1].label})
+			}
+			prev = b
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// sectionOf returns the section for a session last active at t: 0 for
+// the top, i+1 for sections[i]. A session with no timed activity yet
+// counts as recent.
+func (m Model) sectionOf(t time.Time) int {
+	if t.IsZero() {
+		return 0
+	}
+	age := m.now.Sub(t)
+	b := 0
+	for i, s := range sections {
+		if age >= s.age {
+			b = i + 1
+		}
+	}
+	return b
 }
 
 // boolOrder orders false before true.

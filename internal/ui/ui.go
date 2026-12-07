@@ -177,11 +177,15 @@ func (m Model) scrollDetail(delta int) Model {
 	return m
 }
 
-// move shifts the selection by delta agents, stopping at either end.
+// move shifts the selection by delta agents, skipping dividers and
+// stopping at either end.
 func (m Model) move(delta int) Model {
 	rs := m.rows()
-	if i := m.cursor + delta; i >= 0 && i < len(rs) {
-		m.cursor, m.selected = i, rs[i].agent.ID
+	for i := m.cursor + delta; i >= 0 && i < len(rs); i += delta {
+		if rs[i].agent != nil {
+			m.cursor, m.selected = i, rs[i].agent.ID
+			break
+		}
 	}
 	return m.sync()
 }
@@ -202,23 +206,49 @@ func (m Model) sync() Model {
 		return m
 	}
 	m.cursor = min(m.cursor, len(rs)-1)
+	found := false
 	for i, r := range rs {
-		if r.agent.ID == m.selected {
-			m.cursor = i
+		if r.agent != nil && r.agent.ID == m.selected {
+			m.cursor, found = i, true
 			break
 		}
+	}
+	if !found {
+		m.cursor = nearestAgent(rs, m.cursor)
 	}
 	m.selected = rs[m.cursor].agent.ID
 
 	visible := max(m.tableRows(), 1)
-	if m.cursor < m.offset {
-		m.offset = m.cursor
+	if top := m.cursor; top < m.offset {
+		// Show the divider that opens the cursor's section too.
+		if top > 0 && rs[top-1].agent == nil {
+			top--
+		}
+		m.offset = top
 	}
 	if m.cursor >= m.offset+visible {
 		m.offset = m.cursor - visible + 1
 	}
 	m.offset = min(m.offset, max(len(rs)-visible, 0))
 	return m
+}
+
+// nearestAgent returns the index of the agent row at or after i, else the
+// closest one before it. rs must hold at least one agent row, which it
+// does whenever it is not empty: a divider always opens a section with
+// agents in it.
+func nearestAgent(rs []row, i int) int {
+	for j := i; j < len(rs); j++ {
+		if rs[j].agent != nil {
+			return j
+		}
+	}
+	for j := i - 1; j >= 0; j-- {
+		if rs[j].agent != nil {
+			return j
+		}
+	}
+	return i
 }
 
 // tableRows is how many rows fit in the table band, below its header.
