@@ -156,9 +156,7 @@ func layoutColumns(cols []column, cells [][]cell, width int) (keep, widths []int
 	for i, c := range cols {
 		w := ansi.StringWidth(c.title)
 		for _, rowCells := range cells {
-			if rowCells != nil { // nil for group headers
-				w = max(w, rowCells[i].width())
-			}
+			w = max(w, rowCells[i].width())
 		}
 		want[i] = max(w, c.min)
 		if c.max > 0 {
@@ -238,9 +236,6 @@ func (m Model) renderTable(w, h int) string {
 	cols := m.columns(rs)
 	cells := make([][]cell, len(rs))
 	for i, r := range rs {
-		if r.agent == nil {
-			continue // group header: spans the row, drawn below
-		}
 		cells[i] = make([]cell, len(cols))
 		for j, c := range cols {
 			cells[i][j] = c.render(m, r)
@@ -257,14 +252,6 @@ func (m Model) renderTable(w, h int) string {
 
 	end := min(len(rs), m.offset+h-1)
 	for i := m.offset; i < end; i++ {
-		if rs[i].agent == nil {
-			line := groupHeader(rs[i], w)
-			if rs[i].userOther && m.bandBg != nil {
-				line = tint(line, w, m.bandBg)
-			}
-			lines = append(lines, line)
-			continue
-		}
 		parts := make([]string, len(keep))
 		for k, j := range keep {
 			parts[k] = cells[i][j].fit(widths[k], cols[j].right)
@@ -280,23 +267,6 @@ func (m Model) renderTable(w, h int) string {
 		lines = append(lines, line)
 	}
 	return strings.Join(lines, "\n")
-}
-
-// groupHeader draws the line that leads a task group, w cells wide.
-func groupHeader(r row, w int) string {
-	task := r.group
-	if task == "" {
-		task = "(no task)"
-	}
-	agents := "agents"
-	if r.count == 1 {
-		agents = "agent"
-	}
-	marker := ""
-	if r.userOther {
-		marker = markerStyle.Render(rowMarker)
-	}
-	return fit(marker+groupStyle.Render("▸ "+task)+dimStyle.Render(fmt.Sprintf(" · %d %s", r.count, agents)), w)
 }
 
 // none is the placeholder for an empty cell.
