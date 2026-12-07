@@ -1,0 +1,4 @@
+# Keep LF line endings in the repo and in every checkout, including Windows.
+# Without this, Git on Windows may check out .go files with CRLF and
+# `gofmt -l` reports every file as unformatted.
+* text=auto eol=lf
