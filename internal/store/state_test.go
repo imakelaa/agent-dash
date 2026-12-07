@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/imakelaa/agent-dash/internal/pipeline/attribution"
 	"github.com/imakelaa/agent-dash/internal/pipeline/collector"
 	tr "github.com/imakelaa/agent-dash/internal/pipeline/transcript"
 )
@@ -146,7 +147,7 @@ func TestFileChanges(t *testing.T) {
 	if a.Added != 15 || a.Removed != 5 {
 		t.Errorf("Added, Removed = %d, %d, want 15, 5", a.Added, a.Removed)
 	}
-	if got, want := *a.Files["/repo/a.go"], (FileStat{Added: 5, Removed: 1, Changes: 2}); got != want {
+	if got, want := *a.Files["/repo/a.go"], (FileStat{Added: 5, Removed: 1, Changes: 2, Confidence: attribution.Exact, Last: at(2)}); got != want {
 		t.Errorf("a.go = %+v, want %+v", got, want)
 	}
 	if len(a.Files) != 2 {
