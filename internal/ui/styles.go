@@ -10,12 +10,14 @@ import (
 	"github.com/imakelaa/agent-dash/internal/store"
 )
 
-// Colours come from the terminal's 16-colour palette, so they follow the
-// user's theme. Bubble Tea downsamples or drops them (NO_COLOR) to suit
-// the terminal.
+// Colours mostly come from the terminal's 16-colour palette, so they
+// follow the user's theme; the few fixed colours below say why. Bubble
+// Tea downsamples or drops them all (NO_COLOR) to suit the terminal.
 var (
-	colorDim    = lipgloss.Color("8")
-	colorGreen  = lipgloss.Color("2")
+	colorDim = lipgloss.Color("8")
+	// colorGreen is forest green, a fixed colour: many themes' green
+	// sits too close to their yellow (idle) to tell apart at a glance.
+	colorGreen  = lipgloss.Color("#228B22")
 	colorRed    = lipgloss.Color("1")
 	colorYellow = lipgloss.Color("3")
 	colorCyan   = lipgloss.Color("6")
@@ -44,9 +46,11 @@ var (
 	markerStyle   = lipgloss.NewStyle().Foreground(colorMarker)
 )
 
-// userOtherMarker leads the user/other row's AGENT cell, so the row
-// stands out even where the background band is unavailable.
-const userOtherMarker = "▎"
+// rowMarker leads every row's AGENT cell, coloured by the row's status
+// (see statusStyles) so each agent's state shows at the left edge. The
+// user/other row has no status and takes markerStyle, so it stands out
+// even where the background band is unavailable.
+const rowMarker = "▎"
 
 // confidenceStyles colours each attribution label in the files list.
 var confidenceStyles = map[attribution.Confidence]lipgloss.Style{
@@ -55,12 +59,13 @@ var confidenceStyles = map[attribution.Confidence]lipgloss.Style{
 	attribution.UserOther: lipgloss.NewStyle().Foreground(colorCyan),
 }
 
-// statusStyles colours each status wherever it is shown.
+// statusStyles colours each status wherever it is shown: the row
+// marker, the STATUS column, the detail view and the summary line.
 var statusStyles = map[store.Status]lipgloss.Style{
-	store.Active:  lipgloss.NewStyle().Foreground(colorGreen),
+	store.Active:  lipgloss.NewStyle().Foreground(colorCyan),
 	store.Errored: lipgloss.NewStyle().Foreground(colorRed),
-	store.Done:    lipgloss.NewStyle().Foreground(colorCyan),
-	store.Idle:    dimStyle,
+	store.Done:    lipgloss.NewStyle().Foreground(colorGreen),
+	store.Idle:    lipgloss.NewStyle().Foreground(colorYellow),
 }
 
 // bandShift is how far the user/other row's background moves away from
