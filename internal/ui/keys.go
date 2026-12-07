@@ -14,7 +14,6 @@ const (
 	actReverse
 	actStatus
 	actWorktree
-	actGroup
 	actEvents
 	actOpen
 	actBack
@@ -40,7 +39,6 @@ var bindings = []binding{
 	{keys: []string{"r"}, label: "r", desc: "reverse", act: actReverse},
 	{keys: []string{"f"}, label: "f", desc: "status", act: actStatus},
 	{keys: []string{"w"}, label: "w", desc: "worktree", act: actWorktree},
-	{keys: []string{"g"}, label: "g", desc: "group", act: actGroup},
 	{keys: []string{"e"}, label: "e", desc: "events", act: actEvents},
 	{keys: []string{"esc"}, label: "esc", desc: "clear", act: actClear},
 	{keys: []string{"q", "ctrl+c"}, label: "q", desc: "quit", act: actQuit},
