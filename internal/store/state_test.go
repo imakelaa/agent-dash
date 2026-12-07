@@ -95,10 +95,16 @@ func TestCommandIsTaskUntilPrompt(t *testing.T) {
 	if !a.LastActive.Equal(at(1)) {
 		t.Errorf("LastActive = %v, want the command's time", a.LastActive)
 	}
+	if !a.OnlyCleared() {
+		t.Error("OnlyCleared = false for a session holding only /clear")
+	}
 
 	s.Apply(update(mainKey, prompt(2, "fix the bug"), command(3, "/model")))
 	if a = s.Agent(mainKey); a.Task != "fix the bug" {
 		t.Errorf("Task = %q, want the prompt to replace the command", a.Task)
+	}
+	if a.OnlyCleared() {
+		t.Error("OnlyCleared = true after a prompt")
 	}
 	if !a.TurnOpen {
 		t.Error("TurnOpen = false: a command must not close the prompt's turn")

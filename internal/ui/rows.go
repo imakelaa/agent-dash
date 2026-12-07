@@ -72,9 +72,12 @@ func boolOrder(a, b bool) int {
 }
 
 // keep reports whether r passes the status and worktree filters. A
-// user/other row has no status, so a status filter hides it.
+// user/other row has no status, so a status filter hides it. A session
+// holding only /clear is always hidden: it has nothing to show.
 func (m Model) keep(r row) bool {
 	switch {
+	case r.agent.OnlyCleared():
+		return false
 	case m.statusFilter != 0 && r.status != m.statusFilter:
 		return false
 	case m.worktreeFilter != "" && m.worktreeLabel(r.agent.Worktree) != m.worktreeFilter:
