@@ -25,7 +25,10 @@ func (m Model) rows() []row {
 	var rs []row
 	for i := range m.snap.Agents {
 		a := &m.snap.Agents[i]
-		r := row{agent: a, status: a.Status(m.now, m.opts.IdleAfter)}
+		r := row{agent: a}
+		if !a.IsUserOther() { // not an agent: it has no status
+			r.status = a.Status(m.now, m.opts.IdleAfter)
+		}
 		if m.keep(r) {
 			rs = append(rs, r)
 		}
@@ -44,6 +47,11 @@ func (m Model) rows() []row {
 			cmp.Compare(x.agent.ID.SessionID, y.agent.ID.SessionID),
 			cmp.Compare(x.agent.ID.SubagentID, y.agent.ID.SubagentID))
 	})
+	// user/other rows always come first, whatever the sort, so changes
+	// no agent made are easy to find.
+	slices.SortStableFunc(rs, func(x, y row) int {
+		return boolOrder(y.agent.IsUserOther(), x.agent.IsUserOther())
+	})
 
 	if m.grouped {
 		return m.groupByTask(rs)
@@ -51,7 +59,19 @@ func (m Model) rows() []row {
 	return nest(rs)
 }
 
-// keep reports whether r passes the status and worktree filters.
+// boolOrder orders false before true.
+func boolOrder(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
+}
+
+// keep reports whether r passes the status and worktree filters. A
+// user/other row has no status, so a status filter hides it.
 func (m Model) keep(r row) bool {
 	switch {
 	case m.statusFilter != 0 && r.status != m.statusFilter:

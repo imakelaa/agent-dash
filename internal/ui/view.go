@@ -154,11 +154,14 @@ func (m Model) title() string {
 }
 
 // counts summarizes how many agents are in each status, such as
-// "2 active · 1 idle". Statuses with no agents are left out.
+// "2 active · 1 idle". Statuses with no agents are left out, and so are
+// user/other rows, which aren't agents.
 func (m Model) counts() string {
 	n := make(map[store.Status]int)
 	for i := range m.snap.Agents {
-		n[m.snap.Agents[i].Status(m.now, m.opts.IdleAfter)]++
+		if a := &m.snap.Agents[i]; !a.IsUserOther() {
+			n[a.Status(m.now, m.opts.IdleAfter)]++
+		}
 	}
 	var parts []string
 	for _, s := range statusOrder {
