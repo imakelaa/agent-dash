@@ -7,11 +7,15 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/imakelaa/agent-dash/internal/config"
+	"github.com/imakelaa/agent-dash/internal/pipeline"
+	"github.com/imakelaa/agent-dash/internal/pipeline/attribution"
 	"github.com/imakelaa/agent-dash/internal/pipeline/collector"
 	"github.com/imakelaa/agent-dash/internal/pipeline/transcript"
+	"github.com/imakelaa/agent-dash/internal/store"
 )
 
 // Limits for free text in debug output. Prompts and titles are the human's
@@ -25,6 +29,9 @@ const (
 // runDebugEvents streams the collector's updates to w, one line each,
 // until ctx is cancelled. The startup read is summarized per agent rather
 // than printed event by event, since it can hold a day of history.
+//
+// Updates also go through the reducer, so files changed on disk are
+// printed with the label attribution gave them.
 func runDebugEvents(ctx context.Context, cfg config.Config, log *slog.Logger, w io.Writer) error {
 	fmt.Fprintf(w, "agent-dash: debug events for %s (agent home %s); press Ctrl-C to stop\n",
 		cfg.ProjectDir, cfg.LocalCodingAgentDir)
@@ -33,12 +40,43 @@ func runDebugEvents(ctx context.Context, cfg config.Config, log *slog.Logger, w 
 	if err != nil {
 		return err
 	}
-	for u := range c.Run(ctx) {
-		for _, line := range formatUpdate(u) {
-			fmt.Fprintln(w, line)
+	var mu sync.Mutex // the tee and the reducer both print
+	emit := func(lines ...string) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, l := range lines {
+			fmt.Fprintln(w, l)
 		}
 	}
+
+	updates := make(chan collector.Update)
+	go func() {
+		defer close(updates)
+		for u := range c.Run(ctx) {
+			emit(formatUpdate(u)...)
+			select {
+			case updates <- u:
+			case <-ctx.Done():
+			}
+		}
+	}()
+	opts := pipelineOptions(cfg, log)
+	opts.Trace = func(ch attribution.Change, r attribution.Result) {
+		emit(formatAttribution(ch, r))
+	}
+	pipeline.Reduce(ctx, updates, store.NewPublisher(), opts)
 	return nil
+}
+
+// formatAttribution renders one disk change and who it was put down to,
+// such as "10:04:31 [disk] Change cmd/main.go +3 -1 probable [3f2a9c1e]".
+func formatAttribution(c attribution.Change, r attribution.Result) string {
+	label := r.Confidence.String()
+	if r.Confidence != attribution.UserOther {
+		label += " " + agentLabel(collector.Source{Agent: r.Agent})
+	}
+	return fmt.Sprintf("%s [disk] Change %s +%d -%d %s",
+		clock(c.Latest), relTo(c.Worktree, c.Path), c.Added, c.Removed, label)
 }
 
 // formatUpdate renders one update as zero or more lines.
@@ -90,7 +128,7 @@ func agentLabel(s collector.Source) string {
 // detail is the kind-specific part of an event line.
 func detail(e transcript.Event, worktree string) string {
 	switch e.Kind {
-	case transcript.KindPrompt, transcript.KindTitle, transcript.KindAPIError:
+	case transcript.KindPrompt, transcript.KindCommand, transcript.KindTitle, transcript.KindAPIError:
 		return fmt.Sprintf("%q", truncate(e.Text, maxTextRunes))
 	case transcript.KindToolUse:
 		return strings.TrimSpace(e.Tool + " " + truncate(e.Summary, maxSummaryRunes))

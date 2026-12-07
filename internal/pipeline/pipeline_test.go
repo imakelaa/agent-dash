@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ func run(updates ...collector.Update) []*store.Snapshot {
 	}
 	close(ch)
 	var snaps []*store.Snapshot
-	reduce(ch, func(s *store.Snapshot) { snaps = append(snaps, s) })
+	newReducer(context.Background(), func(s *store.Snapshot) { snaps = append(snaps, s) }, Options{}, 0).run(ch)
 	return snaps
 }
 
@@ -82,7 +83,7 @@ func TestReduceLive(t *testing.T) {
 	p := store.NewPublisher()
 	done := make(chan struct{})
 	go func() {
-		Reduce(ch, p)
+		Reduce(context.Background(), ch, p, Options{})
 		close(done)
 	}()
 

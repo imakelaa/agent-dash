@@ -1,9 +1,11 @@
 package store
 
 import (
+	"path/filepath"
 	"slices"
 	"time"
 
+	"github.com/imakelaa/agent-dash/internal/pipeline/attribution"
 	"github.com/imakelaa/agent-dash/internal/pipeline/collector"
 	"github.com/imakelaa/agent-dash/internal/pipeline/transcript"
 )
@@ -12,11 +14,23 @@ import (
 // calls still count towards ToolCalls and Failures.
 const maxTools = 200
 
+// pruneEvery is how far event time must move on before the activity index
+// is pruned again, so pruning doesn't run on every update.
+const pruneEvery = time.Minute
+
+// bashTool is the tool whose calls can change files without reporting it.
+const bashTool = "Bash"
+
 // FileStat is what one agent did to one file.
 type FileStat struct {
 	Added   int // lines added, summed over all changes
 	Removed int // lines removed, summed over all changes
 	Changes int // number of tool calls that modified the file
+
+	// Confidence says how sure the dashboard is that this agent made
+	// the change. Changes the agent reported itself are attribution.Exact.
+	Confidence attribution.Confidence
+	Last       time.Time // time of the latest change
 }
 
 // Outcome says how a tool call ended.
@@ -62,13 +76,16 @@ type Agent struct {
 	Branch   string // empty if unknown or detached
 
 	// Task is what the agent was asked to do: a subagent's description
-	// from its parent, else the first prompt.
+	// from its parent, else the first prompt, else the first slash
+	// command, such as "/clear".
 	Task  string
 	Title string // the session's display title; empty if none yet
 
+	taskIsCommand bool // Task came from a slash command; a prompt replaces it
+
 	CurrentTool string // the latest call still running; empty if none
 
-	Files   map[string]*FileStat // by path, as the tool reported it
+	Files   map[string]*FileStat // by absolute, cleaned path
 	Added   int                  // lines added across all files
 	Removed int                  // lines removed across all files
 
@@ -107,14 +124,20 @@ type State struct {
 	// kills records when each session last killed its background agents.
 	kills map[string]time.Time
 	ready bool // the startup read is done
+
+	activity *attribution.Index // recent Bash calls and reported changes
+	latest   time.Time          // newest event time seen
+	pruning  bool               // StartPruning was called
+	pruned   time.Time          // latest, when activity was last pruned
 }
 
 // NewState returns an empty State.
 func NewState() *State {
 	return &State{
-		agents: make(map[collector.AgentKey]*Agent),
-		metas:  make(map[collector.AgentKey]transcript.Meta),
-		kills:  make(map[string]time.Time),
+		agents:   make(map[collector.AgentKey]*Agent),
+		metas:    make(map[collector.AgentKey]transcript.Meta),
+		kills:    make(map[string]time.Time),
+		activity: attribution.NewIndex(),
 	}
 }
 
@@ -123,6 +146,17 @@ func (s *State) Ready() bool { return s.ready }
 
 // Len returns the number of agents.
 func (s *State) Len() int { return len(s.agents) }
+
+// Activity returns the index of recent agent activity, for matching disk
+// changes. Like State, it belongs to the goroutine that applies updates.
+//
+// It keeps everything until StartPruning, so changes already on disk at
+// startup can be matched against the whole startup read.
+func (s *State) Activity() *attribution.Index { return s.activity }
+
+// StartPruning lets the activity index drop old entries from now on. Call
+// it once the changes already on disk at startup have been matched.
+func (s *State) StartPruning() { s.pruning = true }
 
 // Agent returns the live record for key, or nil. The record belongs to
 // State: callers outside the owning goroutine must use a snapshot.
@@ -152,6 +186,18 @@ func (s *State) Apply(u collector.Update) {
 	if key.SubagentID != "" {
 		s.updateKilled(a)
 	}
+	s.prune()
+}
+
+// prune drops old activity once pruning has started, at most once per
+// pruneEvery of event time. Event time, not the wall clock, keeps State
+// deterministic.
+func (s *State) prune() {
+	if !s.pruning || s.latest.Sub(s.pruned) < pruneEvery {
+		return
+	}
+	s.activity.Prune(s.latest)
+	s.pruned = s.latest
 }
 
 // agent returns the record for key, creating it if needed.
@@ -169,6 +215,7 @@ func (s *State) agent(key collector.AgentKey) *Agent {
 // is kept and applied again.
 func (s *State) reset(key collector.AgentKey) {
 	delete(s.agents, key)
+	s.activity.RemoveAgent(key)
 	if key.SubagentID == "" {
 		delete(s.kills, key.SessionID)
 		s.refreshKilled(key.SessionID)
@@ -183,7 +230,7 @@ func applyMeta(a *Agent, m transcript.Meta) {
 	a.Type = m.AgentType
 	a.Finished = m.Finished
 	if m.Description != "" {
-		a.Task = m.Description
+		a.Task, a.taskIsCommand = m.Description, false
 	}
 }
 
@@ -196,14 +243,25 @@ func (s *State) applyEvent(a *Agent, e *transcript.Event) {
 		if e.Time.After(a.LastActive) {
 			a.LastActive = e.Time
 		}
+		if e.Time.After(s.latest) {
+			s.latest = e.Time
+		}
 	}
 
 	switch e.Kind {
 	case transcript.KindPrompt:
-		if a.Task == "" {
-			a.Task = e.Text
+		if a.Task == "" || a.taskIsCommand {
+			a.Task, a.taskIsCommand = e.Text, false
 		}
 		a.TurnOpen, a.Interrupted, a.Error = true, false, ""
+
+	case transcript.KindCommand:
+		// A command is the task only until a prompt or a parent's
+		// description arrives. It leaves the turn state alone, so a
+		// local command such as /clear does not mark the agent active.
+		if a.Task == "" {
+			a.Task, a.taskIsCommand = e.Text, true
+		}
 
 	case transcript.KindToolUse:
 		a.TurnOpen, a.Interrupted, a.Error = true, false, ""
@@ -213,6 +271,9 @@ func (s *State) applyEvent(a *Agent, e *transcript.Event) {
 			a.Tools = append(a.Tools[:0], a.Tools[n:]...)
 		}
 		a.CurrentTool = e.Tool
+		if e.Tool == bashTool {
+			s.activity.StartBash(a.Worktree, a.ID, e.ToolID, e.Time)
+		}
 
 	case transcript.KindToolResult:
 		a.Error = ""
@@ -226,22 +287,29 @@ func (s *State) applyEvent(a *Agent, e *transcript.Event) {
 			}
 		}
 		a.CurrentTool = latestPending(a.Tools)
+		s.activity.EndBash(a.ID, e.ToolID, e.Time)
 
 	case transcript.KindFileChange:
 		a.Error = ""
-		f, ok := a.Files[e.Path]
+		path := absPath(a.Worktree, e.Path)
+		f, ok := a.Files[path]
 		if !ok {
 			f = &FileStat{}
-			a.Files[e.Path] = f
+			a.Files[path] = f
 		}
 		f.Added += e.Added
 		f.Removed += e.Removed
 		f.Changes++
+		f.Confidence = attribution.Exact
+		if e.Time.After(f.Last) {
+			f.Last = e.Time
+		}
 		a.Added += e.Added
 		a.Removed += e.Removed
+		s.activity.AddExact(a.Worktree, a.ID, path, e.Time)
 
 	case transcript.KindTurnEnd:
-		closeTurn(a)
+		s.closeTurn(a, e.Time)
 
 	case transcript.KindTitle:
 		a.Title = e.Text
@@ -259,18 +327,22 @@ func (s *State) applyEvent(a *Agent, e *transcript.Event) {
 				s.refreshKilled(a.ID.SessionID)
 			}
 		case transcript.CauseStopHook:
-			closeTurn(a)
+			s.closeTurn(a, e.Time)
 			a.Error = "stopped by a Stop hook"
 		default: // the human stopped it
-			closeTurn(a)
+			s.closeTurn(a, e.Time)
 			a.Interrupted = true
 		}
 	}
 }
 
-// closeTurn marks a's turn as handed back to the human. Calls still
-// pending will get no result.
-func closeTurn(a *Agent) {
+// closeTurn marks a's turn as handed back to the human at t. Calls still
+// pending will get no result; their Bash windows end at t.
+func (s *State) closeTurn(a *Agent, t time.Time) {
+	if t.IsZero() {
+		t = a.LastActive // a window must not end at the zero time
+	}
+	s.activity.EndRunning(a.ID, t)
 	a.TurnOpen = false
 	a.CurrentTool = ""
 	for i := range a.Tools {
@@ -318,4 +390,17 @@ func latestPending(tools []ToolCall) string {
 		}
 	}
 	return ""
+}
+
+// absPath returns path as an absolute, cleaned path, so the same file has
+// one key whichever tool reported it. Claude Code records absolute paths;
+// a relative one is taken as relative to the agent's worktree.
+func absPath(worktree, path string) string {
+	if path == "" {
+		return ""
+	}
+	if !filepath.IsAbs(path) && worktree != "" {
+		path = filepath.Join(worktree, path)
+	}
+	return filepath.Clean(path)
 }

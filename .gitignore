@@ -1,0 +1,13 @@
+personal_notes/*
+
+# build output
+/bin/
+/dist/
+coverage.out
+
+# python exploration scripts
+__pycache__/
+
+
+# OS files
+.DS_Store

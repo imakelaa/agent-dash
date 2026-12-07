@@ -3,6 +3,7 @@ package ui
 import (
 	"charm.land/lipgloss/v2"
 
+	"github.com/imakelaa/agent-dash/internal/pipeline/attribution"
 	"github.com/imakelaa/agent-dash/internal/store"
 )
 
@@ -33,6 +34,13 @@ var (
 	chipStyle     = lipgloss.NewStyle().Foreground(colorYellow)
 	warnStyle     = lipgloss.NewStyle().Foreground(colorYellow)
 )
+
+// confidenceStyles colours each attribution label in the files list.
+var confidenceStyles = map[attribution.Confidence]lipgloss.Style{
+	attribution.Exact:     lipgloss.NewStyle().Foreground(colorGreen),
+	attribution.Probable:  lipgloss.NewStyle().Foreground(colorYellow),
+	attribution.UserOther: lipgloss.NewStyle().Foreground(colorCyan),
+}
 
 // statusStyles colours each status wherever it is shown.
 var statusStyles = map[store.Status]lipgloss.Style{

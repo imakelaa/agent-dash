@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/imakelaa/agent-dash/internal/pipeline/attribution"
 	"github.com/imakelaa/agent-dash/internal/pipeline/collector"
 	tr "github.com/imakelaa/agent-dash/internal/pipeline/transcript"
 )
@@ -78,6 +79,32 @@ func TestPromptSetsTaskOnce(t *testing.T) {
 	}
 }
 
+func command(sec int, text string) tr.Event {
+	return tr.Event{Kind: tr.KindCommand, Time: at(sec), Text: text}
+}
+
+func TestCommandIsTaskUntilPrompt(t *testing.T) {
+	s := apply(update(mainKey, command(1, "/clear")))
+	a := s.Agent(mainKey)
+	if a.Task != "/clear" {
+		t.Errorf("Task = %q, want the command", a.Task)
+	}
+	if a.TurnOpen {
+		t.Error("TurnOpen = true after a command alone")
+	}
+	if !a.LastActive.Equal(at(1)) {
+		t.Errorf("LastActive = %v, want the command's time", a.LastActive)
+	}
+
+	s.Apply(update(mainKey, prompt(2, "fix the bug"), command(3, "/model")))
+	if a = s.Agent(mainKey); a.Task != "fix the bug" {
+		t.Errorf("Task = %q, want the prompt to replace the command", a.Task)
+	}
+	if !a.TurnOpen {
+		t.Error("TurnOpen = false: a command must not close the prompt's turn")
+	}
+}
+
 func TestToolCalls(t *testing.T) {
 	s := apply(update(mainKey,
 		prompt(0, "p"),
@@ -146,7 +173,7 @@ func TestFileChanges(t *testing.T) {
 	if a.Added != 15 || a.Removed != 5 {
 		t.Errorf("Added, Removed = %d, %d, want 15, 5", a.Added, a.Removed)
 	}
-	if got, want := *a.Files["/repo/a.go"], (FileStat{Added: 5, Removed: 1, Changes: 2}); got != want {
+	if got, want := *a.Files["/repo/a.go"], (FileStat{Added: 5, Removed: 1, Changes: 2, Confidence: attribution.Exact, Last: at(2)}); got != want {
 		t.Errorf("a.go = %+v, want %+v", got, want)
 	}
 	if len(a.Files) != 2 {
