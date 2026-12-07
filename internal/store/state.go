@@ -115,6 +115,18 @@ func (a *Agent) Parent() (parent collector.AgentKey, ok bool) {
 	return collector.AgentKey{SessionID: a.ID.SessionID}, true
 }
 
+// clearCommand is the slash command that starts a fresh session.
+const clearCommand = "/clear"
+
+// OnlyCleared reports whether a is a main session that holds nothing but
+// /clear: Claude Code opens a new session on /clear, and one the human
+// never typed into has nothing to show. A prompt, tool call or file
+// change makes it a real session again.
+func (a *Agent) OnlyCleared() bool {
+	return a.ID.SubagentID == "" && a.taskIsCommand && a.Task == clearCommand &&
+		a.ToolCalls == 0 && len(a.Files) == 0
+}
+
 // State is the live picture of every agent. The zero value is not usable;
 // call NewState. It is not safe for concurrent use: one goroutine applies
 // updates and takes snapshots.
