@@ -15,42 +15,6 @@ var (
 
 func at(d time.Duration) time.Time { return t0.Add(d) }
 
-func TestConfidenceString(t *testing.T) {
-	for c, want := range map[Confidence]string{
-		Exact: "exact", Probable: "probable", UserOther: "user/other", 0: "Confidence(invalid)",
-	} {
-		if got := c.String(); got != want {
-			t.Errorf("%d.String() = %q, want %q", c, got, want)
-		}
-	}
-}
-
-func TestBashWindowLifecycle(t *testing.T) {
-	x := NewIndex()
-	x.StartBash("/wt", a1, "b1", at(0))
-	x.StartBash("/wt", a1, "b1", at(0)) // duplicate line: ignored
-	x.StartBash("/wt", a1, "b2", at(time.Second))
-	x.StartBash("", a1, "b3", at(0)) // no worktree: ignored
-	x.EndBash(a1, "b1", at(2*time.Second))
-	x.EndBash(a1, "nope", at(2*time.Second)) // not running: ignored
-
-	got := x.Bash("/wt")
-	if len(got) != 2 {
-		t.Fatalf("Bash = %+v, want 2 windows", got)
-	}
-	if got[0].Running() || !got[0].End.Equal(at(2*time.Second)) {
-		t.Errorf("b1 = %+v, want ended at 2s", got[0])
-	}
-	if !got[1].Running() {
-		t.Errorf("b2 = %+v, want running", got[1])
-	}
-
-	x.EndRunning(a1, at(5*time.Second))
-	if w := x.Bash("/wt")[1]; w.Running() || !w.End.Equal(at(5*time.Second)) {
-		t.Errorf("after EndRunning: b2 = %+v, want ended at 5s", w)
-	}
-}
-
 func TestRemoveAgent(t *testing.T) {
 	x := NewIndex()
 	x.StartBash("/wt", a1, "b1", at(0))

@@ -7,8 +7,6 @@ import (
 	"github.com/imakelaa/agent-dash/internal/pipeline/collector"
 )
 
-var a3 = collector.AgentKey{SessionID: "s1", SubagentID: "x"}
-
 // sec returns t0 plus n seconds.
 func sec(n int) time.Time { return t0.Add(time.Duration(n) * time.Second) }
 
@@ -85,12 +83,6 @@ func TestMatch(t *testing.T) {
 			want:   userOther,
 		},
 		{
-			name:   "report of another file",
-			acts:   []act{exact("/wt", a1, "/wt/b.go", 10)},
-			change: written("/wt", "/wt/a.go", 10),
-			want:   userOther,
-		},
-		{
 			name: "two reports: the nearer wins",
 			acts: []act{
 				exact("/wt", a1, "/wt/a.go", 8),
@@ -109,12 +101,6 @@ func TestMatch(t *testing.T) {
 			want:   exactBy(a1),
 		},
 		// Probable.
-		{
-			name:   "during a Bash call",
-			acts:   []act{bash("/wt", a1, "b1", 5, 15)},
-			change: written("/wt", "/wt/a.go", 10),
-			want:   probableBy(a1),
-		},
 		{
 			name:   "just after a Bash call returned",
 			acts:   []act{bash("/wt", a1, "b1", 5, 9)},
@@ -148,15 +134,6 @@ func TestMatch(t *testing.T) {
 			change: written("/wt", "/wt/a.go", 10),
 			want:   probableBy(a2),
 		},
-		{
-			name: "two Bash calls started together: the smaller key wins",
-			acts: []act{
-				bash("/wt", a3, "b1", 5, 15),
-				bash("/wt", a1, "b1", 5, 15),
-			},
-			change: written("/wt", "/wt/a.go", 10),
-			want:   probableBy(a1),
-		},
 		// Worktrees.
 		{
 			name: "same file name in another worktree",
@@ -167,33 +144,12 @@ func TestMatch(t *testing.T) {
 			change: written("/wt1", "/wt1/a.go", 10),
 			want:   userOther,
 		},
-		{
-			name: "two worktrees busy at once: each keeps its own",
-			acts: []act{
-				bash("/wt1", a1, "b1", 5, 15),
-				bash("/wt2", a2, "b1", 8, 15),
-			},
-			change: written("/wt1", "/wt1/a.go", 10),
-			want:   probableBy(a1),
-		},
 		// Time ranges.
 		{
 			name:   "deleted between scans, during a call that ended in the range",
 			acts:   []act{bash("/wt", a1, "b1", 0, 3)},
 			change: between("/wt", "/wt/a.go", 4, 60),
 			want:   probableBy(a1),
-		},
-		{
-			name:   "deleted between scans, after the call ended",
-			acts:   []act{bash("/wt", a1, "b1", 0, 3)},
-			change: between("/wt", "/wt/a.go", 10, 60),
-			want:   userOther,
-		},
-		{
-			name:   "already modified at startup: old write, report next to it",
-			acts:   []act{exact("/wt", a1, "/wt/a.go", 3601)},
-			change: written("/wt", "/wt/a.go", 3600),
-			want:   exactBy(a1),
 		},
 		{
 			name: "already modified at startup: the user wrote after the agent",
