@@ -185,7 +185,8 @@ func TestInterval(t *testing.T) {
 		{since: idle, want: Slow},
 		{since: SlowFor - time.Second, want: Slow},
 		{since: SlowFor, want: Dormant},
-		{since: 2 * SlowFor, busy: true, want: Fast}, // a long command mid-turn
+		{since: SlowFor + time.Minute, busy: true, want: Fast},     // a long command mid-turn
+		{since: attribution.MaxRunning, busy: true, want: Dormant}, // crashed mid-turn
 	}
 	for _, tt := range tests {
 		if got := interval(tt.since, tt.busy, idle); got != tt.want {

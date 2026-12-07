@@ -156,10 +156,12 @@ func (p *Poller) interval() time.Duration {
 }
 
 // interval picks the poll interval from the time since the last activity
-// and whether an agent is mid-turn.
+// and whether an agent is mid-turn. Being mid-turn stops counting after
+// attribution.MaxRunning, so a session that crashed mid-turn doesn't keep
+// polling fast forever.
 func interval(since time.Duration, busy bool, idleAfter time.Duration) time.Duration {
 	switch {
-	case busy || since < idleAfter:
+	case busy && since < attribution.MaxRunning, since < idleAfter:
 		return Fast
 	case since < SlowFor:
 		return Slow
