@@ -20,9 +20,11 @@ func UserOtherKey(worktree string) collector.AgentKey {
 
 // IsUserOther reports whether a is a worktree's user/other row rather
 // than a real agent.
-func (a *Agent) IsUserOther() bool {
-	return strings.HasPrefix(a.ID.SessionID, userOtherPrefix)
-}
+func (a *Agent) IsUserOther() bool { return IsUserOtherSession(a.ID.SessionID) }
+
+// IsUserOtherSession reports whether a session ID belongs to a user/other
+// row, for code that has only the ID.
+func IsUserOtherSession(id string) bool { return strings.HasPrefix(id, userOtherPrefix) }
 
 // Attribute records who made a disk change, as attribution.Match decided.
 //
