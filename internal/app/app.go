@@ -24,6 +24,7 @@ import (
 	"github.com/imakelaa/agent-dash/internal/config"
 	"github.com/imakelaa/agent-dash/internal/pipeline"
 	"github.com/imakelaa/agent-dash/internal/pipeline/collector"
+	"github.com/imakelaa/agent-dash/internal/pipeline/gitscan"
 	"github.com/imakelaa/agent-dash/internal/pipeline/resolver"
 	"github.com/imakelaa/agent-dash/internal/store"
 	"github.com/imakelaa/agent-dash/internal/ui"
@@ -307,6 +308,15 @@ func newCollector(cfg config.Config, log *slog.Logger) (*collector.Collector, er
 	return c, nil
 }
 
+// pipelineOptions turns on attribution: a git poller per worktree.
+func pipelineOptions(cfg config.Config, log *slog.Logger) pipeline.Options {
+	return pipeline.Options{
+		NewScanner: func(worktree string) pipeline.Scanner {
+			return gitscan.New(worktree, cfg.IdleAfter, log)
+		},
+	}
+}
+
 // runTUI runs the dashboard until the user quits or ctx is cancelled. The
 // pipeline runs in the background: the collector tails transcripts, the
 // reducer folds its updates into snapshots, and the UI shows each one.
@@ -320,7 +330,7 @@ func runTUI(ctx context.Context, cfg config.Config, log *slog.Logger, stdin io.R
 	reduced := make(chan struct{})
 	go func() {
 		defer close(reduced)
-		pipeline.Reduce(c.Run(pipeCtx), pub)
+		pipeline.Reduce(pipeCtx, c.Run(pipeCtx), pub, pipelineOptions(cfg, log))
 	}()
 	// On the way out, stop the collector (which closes its channel and so
 	// ends Reduce) and wait, so nothing outlives the dashboard.

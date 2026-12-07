@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/imakelaa/agent-dash/internal/pipeline/attribution"
 	"github.com/imakelaa/agent-dash/internal/store"
 )
 
@@ -289,8 +290,12 @@ func (m Model) agentCell(r row) cell {
 // shortIDLen is how many characters of a session ID name it on screen.
 const shortIDLen = 6
 
-// shortSession shortens a session ID for display.
+// shortSession shortens a session ID for display. A user/other row is
+// named by its label instead.
 func shortSession(id string) string {
+	if store.IsUserOtherSession(id) {
+		return attribution.UserOther.String()
+	}
 	if len(id) > shortIDLen {
 		return id[:shortIDLen]
 	}
@@ -344,6 +349,9 @@ func (m Model) taskCell(r row) cell {
 }
 
 func (m Model) statusCell(r row) cell {
+	if r.status == 0 { // a user/other row
+		return none
+	}
 	return cell{text: statusStyles[r.status].Render(statusGlyphs[r.status] + " " + r.status.String())}
 }
 
@@ -400,6 +408,9 @@ func (m Model) linesCell(r row) cell {
 }
 
 func (m Model) failCell(r row) cell {
+	if r.agent.IsUserOther() {
+		return none
+	}
 	n := r.agent.Failures
 	if n == 0 {
 		return cell{text: dimStyle.Render("0")}
@@ -409,6 +420,9 @@ func (m Model) failCell(r row) cell {
 
 // actCell is a sparkline of the agent's recent tool calls.
 func (m Model) actCell(r row) cell {
+	if r.agent.IsUserOther() {
+		return none // no tool calls: an empty sparkline would suggest idleness
+	}
 	return cell{text: spark(activity(r.agent.Tools, m.now, actWindow, actBuckets))}
 }
 

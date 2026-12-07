@@ -37,6 +37,21 @@ func TestParseLine(t *testing.T) {
 			line: `{"type":"user","isMeta":true,"message":{"content":"<local-command-stdout></local-command-stdout>"}}`,
 		},
 		{
+			name: "slash command",
+			line: `{"type":"user","timestamp":"2026-01-01T10:00:00Z","message":{"content":"<command-name>/clear</command-name>\n  <command-message>clear</command-message>\n  <command-args></command-args>"}}`,
+			want: []Event{{Kind: KindCommand, Time: ts, Text: "/clear"}},
+		},
+		{
+			name: "slash command with args, message tag first",
+			line: `{"type":"user","message":{"content":"<command-message>cd</command-message>\n<command-name>/cd</command-name>\n<command-args> ../other\n dir </command-args>"}}`,
+			want: []Event{{Kind: KindCommand, Text: "/cd ../other dir"}},
+		},
+		{
+			name: "prompt that mentions a command tag is still a prompt",
+			line: `{"type":"user","message":{"content":"why does <command-name>/clear</command-name> show up?"}}`,
+			want: []Event{{Kind: KindPrompt, Text: "why does <command-name>/clear</command-name> show up?"}},
+		},
+		{
 			name: "user interrupt",
 			line: `{"type":"user","timestamp":"2026-01-01T10:00:00Z","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`,
 			want: []Event{{Kind: KindInterrupt, Time: ts, Cause: CauseUser}},
