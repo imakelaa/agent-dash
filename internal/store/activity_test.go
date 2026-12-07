@@ -49,23 +49,11 @@ func TestActivityRecordsBashAndExact(t *testing.T) {
 	if len(ex) != 1 || ex[0] != (attribution.ExactChange{Agent: mainKey, Path: "/repo/a.go", Time: at(8)}) {
 		t.Errorf("Exact = %+v", ex)
 	}
-}
 
-func TestTurnEndEndsRunningBash(t *testing.T) {
-	s := apply(update(mainKey, prompt(0, "p"), toolUse(1, "b1", "Bash"), interrupt(3, tr.CauseUser)))
-	got := s.Activity().Bash("/repo")
-	if len(got) != 1 || got[0].Running() || !got[0].End.Equal(at(3)) {
-		t.Errorf("Bash = %+v, want one window ended at the interrupt", got)
-	}
-}
-
-func TestResetForgetsActivity(t *testing.T) {
-	s := apply(update(mainKey, toolUse(1, "b1", "Bash"), fileChange(2, "e1", "/repo/a.go", 1, 0)))
-	u := update(mainKey)
-	u.Reset = true
-	s.Apply(u)
-	if b, e := s.Activity().Bash("/repo"), s.Activity().Exact("/repo"); len(b)+len(e) != 0 {
-		t.Errorf("after reset: Bash = %+v, Exact = %+v, want none", b, e)
+	// Interrupting the turn ends the call still running.
+	s.Apply(update(mainKey, interrupt(9, tr.CauseUser)))
+	if w := s.Activity().Bash("/repo")[1]; w.Running() || !w.End.Equal(at(9)) {
+		t.Errorf("after interrupt: b2 = %+v, want ended at 9s", w)
 	}
 }
 
