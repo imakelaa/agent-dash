@@ -53,6 +53,8 @@ type Model struct {
 	cursor   int
 	offset   int
 
+	detailOffset int // first line shown in the detail view
+
 	sortCol string // title of the column rows are sorted by
 	sortRev bool   // reverse the column's natural order
 	grouped bool   // group rows by task
@@ -114,7 +116,7 @@ func (m Model) listKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case actOpen:
 		if m.selectedAgent() != nil {
-			m.mode = modeDetail
+			m.mode, m.detailOffset = modeDetail, 0
 		}
 	case actDown:
 		m = m.move(1)
@@ -148,8 +150,24 @@ func (m Model) detailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case actBack:
 		m.mode = modeList
+	case actDown:
+		m = m.scrollDetail(1)
+	case actUp:
+		m = m.scrollDetail(-1)
 	}
 	return m, nil
+}
+
+// scrollDetail moves the detail view by delta lines, stopping when its
+// last line is on screen.
+func (m Model) scrollDetail(delta int) Model {
+	a := m.selectedAgent()
+	if a == nil {
+		return m
+	}
+	n := len(m.detailLines(a, m.width-frameSides))
+	m.detailOffset = clampOffset(m.detailOffset+delta, n, m.height-2)
+	return m
 }
 
 // move shifts the selection by delta agents, skipping group headers and
