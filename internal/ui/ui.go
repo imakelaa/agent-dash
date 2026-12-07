@@ -7,6 +7,7 @@
 package ui
 
 import (
+	"image/color"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -57,13 +58,18 @@ type Model struct {
 
 	sortCol string // title of the column rows are sorted by
 	sortRev bool   // reverse the column's natural order
-	grouped bool   // group rows by task
+	grouped bool   // group rows by task; on at startup
 
 	eventsSelected bool // limit the events panel to the selected agent
 
 	// Filters. Zero values show everything.
 	statusFilter   store.Status
 	worktreeFilter string // a worktree label, as the table shows it
+
+	// bandBg tints the user/other row. It is derived from the terminal's
+	// own background once the terminal reports it; nil until then (or if
+	// it never does), and the row is then drawn untinted.
+	bandBg color.Color
 }
 
 // New returns a dashboard model that shows snapshots from src.
@@ -74,13 +80,14 @@ func New(src SnapshotSource, opts Options) Model {
 		snap:    src.Load(),
 		now:     time.Now(),
 		sortCol: defaultSort,
+		grouped: true,
 	}
 }
 
-// Init implements tea.Model. It starts waiting for snapshots and starts
-// the clock.
+// Init implements tea.Model. It starts waiting for snapshots, starts
+// the clock and asks the terminal for its background colour.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(waitForUpdate(m.src), tick())
+	return tea.Batch(waitForUpdate(m.src), tick(), tea.RequestBackgroundColor)
 }
 
 // Update implements tea.Model.
@@ -95,6 +102,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		m.now = time.Time(msg)
 		return m.sync(), tick()
+
+	case tea.BackgroundColorMsg:
+		m.bandBg = bandColor(msg)
+		return m, nil
 
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
