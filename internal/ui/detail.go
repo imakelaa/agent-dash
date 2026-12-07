@@ -27,10 +27,17 @@ const userOtherAbout = "Files that changed on disk with no agent behind them: " 
 	"Usually your own edits, but also editors, formatters and other tools."
 
 // renderDetail draws the selected agent's details, w cells wide and h
-// lines tall.
+// lines tall, scrolled to the model's detail offset.
 func (m Model) renderDetail(a *store.Agent, w, h int) string {
 	lines := m.detailLines(a, w)
-	return strings.Join(lines[:min(len(lines), h)], "\n")
+	off := clampOffset(m.detailOffset, len(lines), h)
+	return strings.Join(lines[off:min(off+h, len(lines))], "\n")
+}
+
+// clampOffset keeps a scroll offset within content of n lines shown h at
+// a time.
+func clampOffset(off, n, h int) int {
+	return max(min(off, n-h), 0)
 }
 
 // detailLines is the whole detail view, w cells wide: who the agent is,
