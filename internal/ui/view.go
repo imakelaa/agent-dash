@@ -162,12 +162,12 @@ func (m Model) title() string {
 
 // counts summarizes how many agents are in each status, such as
 // "2 active · 1 idle". Statuses with no agents are left out, and so are
-// user/other rows, which aren't agents, and sessions holding only
-// /clear, which the table hides.
+// user/other rows, which aren't agents, and agents the table hides (see
+// store.Agent.Hidden).
 func (m Model) counts() string {
 	n := make(map[store.Status]int)
 	for i := range m.snap.Agents {
-		if a := &m.snap.Agents[i]; !a.IsUserOther() && !a.OnlyCleared() {
+		if a := &m.snap.Agents[i]; !a.IsUserOther() && !a.Hidden() {
 			n[a.Status(m.now, m.opts.IdleAfter)]++
 		}
 	}

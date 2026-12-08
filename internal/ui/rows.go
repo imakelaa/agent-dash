@@ -139,7 +139,7 @@ func boolOrder(a, b bool) int {
 // holding only /clear is always hidden: it has nothing to show.
 func (m Model) keep(r row) bool {
 	switch {
-	case r.agent.OnlyCleared():
+	case r.agent.Hidden():
 		return false
 	case m.statusFilter != 0 && r.status != m.statusFilter:
 		return false
