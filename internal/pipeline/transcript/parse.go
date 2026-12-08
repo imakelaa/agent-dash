@@ -66,24 +66,29 @@ type toolUseResult struct {
 	Type            string `json:"type"` // Write: "create" or "update"
 	FilePath        string `json:"filePath"`
 	Content         string `json:"content"` // Write: the new file
-	StructuredPatch []hunk `json:"structuredPatch"`
+	StructuredPatch []Hunk `json:"structuredPatch"`
 	BashEditDiff    *struct {
 		Files []struct {
 			FilePath string `json:"filePath"`
-			Hunks    []hunk `json:"hunks"`
+			Hunks    []Hunk `json:"hunks"`
 		} `json:"files"`
 	} `json:"bashEditDiff"`
-}
-
-// hunk is one unified-diff hunk. Each line starts with '+', '-' or ' '.
-type hunk struct {
-	Lines []string `json:"lines"`
 }
 
 // fileDiff is one file changed by a tool call.
 type fileDiff struct {
 	path           string
 	added, removed int
+	hunks          []Hunk
+}
+
+// newFileDiff returns the change to path described by hunks.
+func newFileDiff(path string, hunks []Hunk) fileDiff {
+	if len(hunks) == 0 {
+		hunks = nil // an empty patch has nothing to show
+	}
+	added, removed := countLines(hunks)
+	return fileDiff{path, added, removed, hunks}
 }
 
 // Synthetic user messages Claude Code writes when the human stops the
@@ -210,7 +215,7 @@ func parseUser(rec *record, base Event) ([]Event, error) {
 		for _, d := range parseToolUseResult(rec.ToolUseResult) {
 			e := base
 			e.Kind, e.ToolID = KindFileChange, events[0].ToolID
-			e.Path, e.Added, e.Removed = d.path, d.added, d.removed
+			e.Path, e.Added, e.Removed, e.Hunks = d.path, d.added, d.removed, d.hunks
 			events = append(events, e)
 		}
 		return events, nil
@@ -278,27 +283,37 @@ func parseToolUseResult(raw json.RawMessage) []fileDiff {
 	if r.BashEditDiff != nil {
 		diffs := make([]fileDiff, 0, len(r.BashEditDiff.Files))
 		for _, f := range r.BashEditDiff.Files {
-			added, removed := countLines(f.Hunks)
-			diffs = append(diffs, fileDiff{f.FilePath, added, removed})
+			diffs = append(diffs, newFileDiff(f.FilePath, f.Hunks))
 		}
 		return diffs
 	}
 	if r.FilePath == "" || r.StructuredPatch == nil && r.Type != "create" {
 		return nil // not a file-changing tool
 	}
-	added, removed := countLines(r.StructuredPatch)
-	if r.Type == "create" && len(r.StructuredPatch) == 0 {
-		// A newly created file has no patch; every line is new.
-		added = strings.Count(r.Content, "\n")
-		if r.Content != "" && !strings.HasSuffix(r.Content, "\n") {
-			added++
-		}
+	hunks := r.StructuredPatch
+	if r.Type == "create" && len(hunks) == 0 {
+		hunks = createHunks(r.Content)
 	}
-	return []fileDiff{{r.FilePath, added, removed}}
+	return []fileDiff{newFileDiff(r.FilePath, hunks)}
+}
+
+// createHunks returns the patch for a newly created file, which Write
+// reports as its content with no patch: one hunk in which every line is
+// added. Empty content has no hunks.
+func createHunks(content string) []Hunk {
+	if content == "" {
+		return nil
+	}
+	// A final newline ends the last line rather than starting a new one.
+	lines := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
+	for i, l := range lines {
+		lines[i] = "+" + l
+	}
+	return []Hunk{{NewStart: 1, NewLines: len(lines), Lines: lines}}
 }
 
 // countLines counts the added and removed lines across hunks.
-func countLines(hunks []hunk) (added, removed int) {
+func countLines(hunks []Hunk) (added, removed int) {
 	for _, h := range hunks {
 		for _, l := range h.Lines {
 			switch {

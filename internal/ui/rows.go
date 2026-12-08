@@ -4,23 +4,39 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/imakelaa/agent-dash/internal/store"
 )
 
-// row is one line of the agent table: an agent, or a group header when
-// grouping by task.
+// row is one line of the agent table: an agent and its status, or a
+// divider that opens a section of older sessions.
 type row struct {
-	agent  *store.Agent // nil for a group header
+	agent  *store.Agent // nil for a divider
 	status store.Status
 
-	group string // group header: the shared task
-	count int    // group header: agents in the group
+	divider string // divider: the section's label, such as "4h+ ago"
+}
+
+// section is a band of the table holding sessions last active at least
+// age ago.
+type section struct {
+	age   time.Duration
+	label string
+}
+
+// sections are the bands after the first, oldest last. Sessions active
+// more recently than the first of them sit at the top, under no divider.
+var sections = []section{
+	{4 * time.Hour, "4h+ ago"},
+	{12 * time.Hour, "12h+ ago"},
+	{24 * time.Hour, "1d+ ago"},
 }
 
 // rows returns the table's lines for the current snapshot: the agents that
 // pass the filters, ordered by the sort column with each subagent under
-// its main agent, and split into task groups when grouping is on.
+// its main agent, and split into sections by when each session was last
+// active.
 func (m Model) rows() []row {
 	var rs []row
 	for i := range m.snap.Agents {
@@ -53,10 +69,58 @@ func (m Model) rows() []row {
 		return boolOrder(y.agent.IsUserOther(), x.agent.IsUserOther())
 	})
 
-	if m.grouped {
-		return m.groupByTask(rs)
+	return m.divide(nest(rs))
+}
+
+// divide moves sorted, nested rows into sections by their session's last
+// activity, keeping their order within a section, and opens each older
+// section with a divider. A session goes by its most recent agent, so
+// subagents stay under their main agent. user/other rows stay on top,
+// outside any section.
+func (m Model) divide(rs []row) []row {
+	last := make(map[string]time.Time) // session → its latest activity
+	for _, r := range rs {
+		if s := r.agent.ID.SessionID; r.agent.LastActive.After(last[s]) {
+			last[s] = r.agent.LastActive
+		}
 	}
-	return nest(rs)
+	band := func(r row) int {
+		if r.agent.IsUserOther() {
+			return -1
+		}
+		return m.sectionOf(last[r.agent.ID.SessionID])
+	}
+	slices.SortStableFunc(rs, func(x, y row) int { return cmp.Compare(band(x), band(y)) })
+
+	out := make([]row, 0, len(rs)+len(sections))
+	prev := -1
+	for _, r := range rs {
+		if b := band(r); b > prev {
+			if b > 0 {
+				out = append(out, row{divider: sections[b-1].label})
+			}
+			prev = b
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// sectionOf returns the section for a session last active at t: 0 for
+// the top, i+1 for sections[i]. A session with no timed activity yet
+// counts as recent.
+func (m Model) sectionOf(t time.Time) int {
+	if t.IsZero() {
+		return 0
+	}
+	age := m.now.Sub(t)
+	b := 0
+	for i, s := range sections {
+		if age >= s.age {
+			b = i + 1
+		}
+	}
+	return b
 }
 
 // boolOrder orders false before true.
@@ -71,9 +135,12 @@ func boolOrder(a, b bool) int {
 }
 
 // keep reports whether r passes the status and worktree filters. A
-// user/other row has no status, so a status filter hides it.
+// user/other row has no status, so a status filter hides it. A session
+// holding only /clear is always hidden: it has nothing to show.
 func (m Model) keep(r row) bool {
 	switch {
+	case r.agent.OnlyCleared():
+		return false
 	case m.statusFilter != 0 && r.status != m.statusFilter:
 		return false
 	case m.worktreeFilter != "" && m.worktreeLabel(r.agent.Worktree) != m.worktreeFilter:
@@ -107,38 +174,6 @@ func nest(rs []row) []row {
 		if h.agent.ID.SubagentID == "" {
 			out = append(out, children[h.agent.ID.SessionID]...)
 		}
-	}
-	return out
-}
-
-// groupByTask splits sorted rows into groups that share a task, each led
-// by a header row. Subagents join their main agent's group, since their
-// own task is only a step of it. Groups appear in the order of their
-// best-sorted agent.
-func (m Model) groupByTask(rs []row) []row {
-	mainTask := make(map[string]string) // session → its main agent's task
-	for i := range m.snap.Agents {
-		if a := &m.snap.Agents[i]; a.ID.SubagentID == "" {
-			mainTask[a.ID.SessionID] = taskText(a)
-		}
-	}
-	var order []string
-	members := make(map[string][]row)
-	for _, r := range rs {
-		k, ok := mainTask[r.agent.ID.SessionID]
-		if !ok {
-			k = taskText(r.agent)
-		}
-		if _, seen := members[k]; !seen {
-			order = append(order, k)
-		}
-		members[k] = append(members[k], r)
-	}
-	out := make([]row, 0, len(rs)+len(order))
-	for _, k := range order {
-		ms := members[k]
-		out = append(out, row{group: k, count: len(ms)})
-		out = append(out, nest(ms)...)
 	}
 	return out
 }
@@ -193,8 +228,8 @@ func (m Model) cycleWorktree() Model {
 }
 
 // taskText is the agent's task as the table shows it: the session title,
-// else the task, on one line. Grouping and sorting use it too, so they
-// match what is on screen.
+// else the task, on one line. Sorting uses it too, so it matches what is
+// on screen.
 func taskText(a *store.Agent) string {
 	t := a.Title
 	if t == "" {
