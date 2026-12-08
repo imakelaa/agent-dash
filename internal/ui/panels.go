@@ -61,7 +61,7 @@ func (m Model) renderTimeline(w, h int) string {
 			break
 		}
 		if r.agent == nil || r.agent.IsUserOther() {
-			continue // a group header, or a row with no tool calls to show
+			continue // a divider, or a row with no tool calls to show
 		}
 		bs := activity(r.agent.Tools, m.now, timelineWindow, n)
 		lines = append(lines, fit(timelineLabel(r), timelineTagWidth)+" "+timelineRow(bs))

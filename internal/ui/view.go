@@ -107,6 +107,13 @@ func (m Model) render() string {
 		return ""
 	}
 	w, full := m.width, m.width-frameSides
+	if a, f := m.diffFile(); m.mode == modeDiff && f != nil {
+		h := m.height - 2
+		return strings.Join(append(append(
+			[]string{edge("┌", "┐", m.diffTitle(a), fileCounts(f), w)},
+			boxed(m.renderDiff(a, f, full, h), full, h)...),
+			edge("└", "┘", footerHints(diffBindings), "", w)), "\n")
+	}
 	if a := m.selectedAgent(); m.mode == modeDetail && a != nil {
 		h := m.height - 2
 		return strings.Join(append(append(
@@ -155,11 +162,12 @@ func (m Model) title() string {
 
 // counts summarizes how many agents are in each status, such as
 // "2 active · 1 idle". Statuses with no agents are left out, and so are
-// user/other rows, which aren't agents.
+// user/other rows, which aren't agents, and sessions holding only
+// /clear, which the table hides.
 func (m Model) counts() string {
 	n := make(map[store.Status]int)
 	for i := range m.snap.Agents {
-		if a := &m.snap.Agents[i]; !a.IsUserOther() {
+		if a := &m.snap.Agents[i]; !a.IsUserOther() && !a.OnlyCleared() {
 			n[a.Status(m.now, m.opts.IdleAfter)]++
 		}
 	}

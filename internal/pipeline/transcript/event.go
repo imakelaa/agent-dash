@@ -70,14 +70,30 @@ type Event struct {
 	Summary string // ToolUse: one-line description, such as "go test ./..."
 	IsError bool   // ToolResult: the call failed or was denied
 
-	// FileChange fields. Added and Removed count changed lines.
+	// FileChange fields. Added and Removed count changed lines; Hunks
+	// are the change itself, nil if the tool reported only that the
+	// file changed (such as a deletion).
 	Path    string
 	Added   int
 	Removed int
+	Hunks   []Hunk
 
 	Duration time.Duration // TurnEnd: wall time of the turn
 
 	Cause Cause // Interrupt: what stopped the agent
+}
+
+// Hunk is one unified-diff hunk of a file change. Each line starts with
+// '+' (added), '-' (removed) or ' ' (context); a line starting with '\'
+// is a marker such as "\ No newline at end of file". The positions are
+// 1-based line numbers in the old and new file; they are zero when the
+// tool did not report them.
+type Hunk struct {
+	OldStart int      `json:"oldStart"`
+	OldLines int      `json:"oldLines"`
+	NewStart int      `json:"newStart"`
+	NewLines int      `json:"newLines"`
+	Lines    []string `json:"lines"`
 }
 
 // Cause says what interrupted an agent. The zero value is invalid.

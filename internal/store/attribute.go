@@ -44,7 +44,7 @@ func (s *State) Attribute(c attribution.Change, r attribution.Result) {
 	case attribution.UserOther:
 		a = s.agent(UserOtherKey(c.Worktree))
 		a.Worktree = c.Worktree
-		a.Task = "changes no agent reported"
+		a.Task = "changes not reported by an agent"
 	default:
 		return
 	}
@@ -57,6 +57,7 @@ func (s *State) Attribute(c attribution.Change, r attribution.Result) {
 	f.Added += c.Added
 	f.Removed += c.Removed
 	f.Changes++
+	f.Unrecorded = true
 	if f.Confidence == 0 || r.Confidence < f.Confidence {
 		f.Confidence = r.Confidence
 	}

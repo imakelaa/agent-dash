@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"fmt"
+	"image/color"
 	"path/filepath"
 	"strings"
 	"time"
@@ -21,6 +22,17 @@ const (
 	actWindow  = 5 * time.Minute
 	actBuckets = 5
 )
+
+// tint draws line w cells wide on background bg, keeping the line's own
+// colours, such as a cyan "✓ done" or green and red line counts. Every
+// style reset inside the line would also clear the background and leave a
+// gap in the band, so each one is followed by the background again.
+func tint(line string, w int, bg color.Color) string {
+	on := ansi.Style{}.BackgroundColor(bg).String()
+	line = strings.ReplaceAll(line, ansi.ResetStyle, ansi.ResetStyle+on)
+	line = strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+on) // the long form of a reset
+	return on + fit(line, w) + ansi.ResetStyle
+}
 
 // longToolCall is how long a tool call runs before the table shows its
 // elapsed time.
@@ -144,7 +156,7 @@ func layoutColumns(cols []column, cells [][]cell, width int) (keep, widths []int
 	for i, c := range cols {
 		w := ansi.StringWidth(c.title)
 		for _, rowCells := range cells {
-			if rowCells != nil { // nil for group headers
+			if rowCells != nil { // nil for dividers
 				w = max(w, rowCells[i].width())
 			}
 		}
@@ -227,7 +239,7 @@ func (m Model) renderTable(w, h int) string {
 	cells := make([][]cell, len(rs))
 	for i, r := range rs {
 		if r.agent == nil {
-			continue // group header: spans the row, drawn below
+			continue // divider: spans the row, drawn below
 		}
 		cells[i] = make([]cell, len(cols))
 		for j, c := range cols {
@@ -246,7 +258,7 @@ func (m Model) renderTable(w, h int) string {
 	end := min(len(rs), m.offset+h-1)
 	for i := m.offset; i < end; i++ {
 		if rs[i].agent == nil {
-			lines = append(lines, groupHeader(rs[i], w))
+			lines = append(lines, sectionRule(rs[i].divider, w))
 			continue
 		}
 		parts := make([]string, len(keep))
@@ -258,33 +270,34 @@ func (m Model) renderTable(w, h int) string {
 			// Restyle the whole line: inner colours would break the
 			// highlight's background.
 			line = selectedStyle.Render(fit(ansi.Strip(line), w))
+		} else if rs[i].agent.IsUserOther() && m.bandBg != nil {
+			line = tint(line, w, m.bandBg)
 		}
 		lines = append(lines, line)
 	}
 	return strings.Join(lines, "\n")
 }
 
-// groupHeader draws the line that leads a task group, w cells wide.
-func groupHeader(r row, w int) string {
-	task := r.group
-	if task == "" {
-		task = "(no task)"
-	}
-	agents := "agents"
-	if r.count == 1 {
-		agents = "agent"
-	}
-	return fit(groupStyle.Render("▸ "+task)+dimStyle.Render(fmt.Sprintf(" · %d %s", r.count, agents)), w)
+// sectionRule draws the dim divider line that opens a section, labelled
+// and w cells wide, such as "── 4h+ ago ──────".
+func sectionRule(label string, w int) string {
+	head := "── " + label + " "
+	rule := strings.Repeat("─", max(w-ansi.StringWidth(head), 0))
+	return dimStyle.Render(fit(head+rule, w))
 }
 
 // none is the placeholder for an empty cell.
 var none = cell{text: dimStyle.Render("—")}
 
 func (m Model) agentCell(r row) cell {
-	if _, ok := r.agent.Parent(); ok {
-		return cell{text: dimStyle.Render("└ ") + agentType(r.agent)}
+	if r.agent.IsUserOther() {
+		return cell{text: markerStyle.Render(rowMarker) + shortID(r.agent)}
 	}
-	return cell{text: shortID(r.agent)}
+	marker := statusStyles[r.status].Render(rowMarker)
+	if _, ok := r.agent.Parent(); ok {
+		return cell{text: marker + dimStyle.Render("└ ") + agentType(r.agent)}
+	}
+	return cell{text: marker + shortID(r.agent)}
 }
 
 // shortIDLen is how many characters of a session ID name it on screen.

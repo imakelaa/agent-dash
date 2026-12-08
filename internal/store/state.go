@@ -31,6 +31,28 @@ type FileStat struct {
 	// the change. Changes the agent reported itself are attribution.Exact.
 	Confidence attribution.Confidence
 	Last       time.Time // time of the latest change
+
+	// Edits are the agent's own recorded changes, oldest first. They are
+	// only ever appended to, never changed, so snapshots share them.
+	Edits []Edit
+	// Unrecorded means something changed the file without a recorded
+	// diff: a probable or user/other change found on disk.
+	Unrecorded bool
+}
+
+// maxEditLines caps the diff lines kept for one edit: past that it is not
+// reviewable on screen, and a huge Write would hold memory for nothing.
+const maxEditLines = 200
+
+// Edit is one change a tool call made to a file, as the agent reported it.
+type Edit struct {
+	Time   time.Time
+	Prompt int    // which of the agent's prompts it was working on, from 1; 0 if before any
+	Tool   string // such as "Edit"; empty if the call is no longer known
+	// Hunks is the diff, cut to at most maxEditLines lines. It is nil
+	// if the tool reported no diff, such as for a deleted file.
+	Hunks   []transcript.Hunk
+	Omitted int // diff lines cut by the cap
 }
 
 // Outcome says how a tool call ended.
@@ -86,6 +108,7 @@ type Agent struct {
 	CurrentTool string // the latest call still running; empty if none
 
 	Files   map[string]*FileStat // by absolute, cleaned path
+	Prompts int                  // prompts received; numbers each Edit
 	Added   int                  // lines added across all files
 	Removed int                  // lines removed across all files
 
@@ -113,6 +136,18 @@ func (a *Agent) Parent() (parent collector.AgentKey, ok bool) {
 		return collector.AgentKey{}, false
 	}
 	return collector.AgentKey{SessionID: a.ID.SessionID}, true
+}
+
+// clearCommand is the slash command that starts a fresh session.
+const clearCommand = "/clear"
+
+// OnlyCleared reports whether a is a main session that holds nothing but
+// /clear: Claude Code opens a new session on /clear, and one the human
+// never typed into has nothing to show. A prompt, tool call or file
+// change makes it a real session again.
+func (a *Agent) OnlyCleared() bool {
+	return a.ID.SubagentID == "" && a.taskIsCommand && a.Task == clearCommand &&
+		a.ToolCalls == 0 && len(a.Files) == 0
 }
 
 // State is the live picture of every agent. The zero value is not usable;
@@ -250,6 +285,7 @@ func (s *State) applyEvent(a *Agent, e *transcript.Event) {
 
 	switch e.Kind {
 	case transcript.KindPrompt:
+		a.Prompts++
 		if a.Task == "" || a.taskIsCommand {
 			a.Task, a.taskIsCommand = e.Text, false
 		}
@@ -301,6 +337,11 @@ func (s *State) applyEvent(a *Agent, e *transcript.Event) {
 		f.Removed += e.Removed
 		f.Changes++
 		f.Confidence = attribution.Exact
+		hunks, omitted := capHunks(e.Hunks, maxEditLines)
+		f.Edits = append(f.Edits, Edit{
+			Time: e.Time, Prompt: a.Prompts, Tool: toolName(a.Tools, e.ToolID),
+			Hunks: hunks, Omitted: omitted,
+		})
 		if e.Time.After(f.Last) {
 			f.Last = e.Time
 		}
@@ -403,4 +444,36 @@ func absPath(worktree, path string) string {
 		path = filepath.Join(worktree, path)
 	}
 	return filepath.Clean(path)
+}
+
+// toolName returns the tool of the call with the given ID, or "" if it is
+// not among the recent calls.
+func toolName(calls []ToolCall, id string) string {
+	for i := len(calls) - 1; i >= 0; i-- {
+		if calls[i].ID == id {
+			return calls[i].Tool
+		}
+	}
+	return ""
+}
+
+// capHunks keeps the first limit lines of hunks and returns how many lines
+// it cut. A hunk cut part way is copied, so the cut lines can be freed.
+func capHunks(hunks []transcript.Hunk, limit int) (kept []transcript.Hunk, omitted int) {
+	room := limit
+	for _, h := range hunks {
+		switch {
+		case room <= 0:
+			omitted += len(h.Lines)
+		case len(h.Lines) > room:
+			omitted += len(h.Lines) - room
+			h.Lines = slices.Clone(h.Lines[:room])
+			kept = append(kept, h)
+			room = 0
+		default:
+			kept = append(kept, h)
+			room -= len(h.Lines)
+		}
+	}
+	return kept, omitted
 }

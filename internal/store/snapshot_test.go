@@ -53,7 +53,7 @@ func TestSnapshotIsDeepCopy(t *testing.T) {
 	if a.Tools[0].Outcome != Pending {
 		t.Errorf("snapshot tool outcome = %v, want Pending", a.Tools[0].Outcome)
 	}
-	if f := *a.Files["/repo/a.go"]; f.Added != 3 || f.Changes != 1 {
+	if f := *a.Files["/repo/a.go"]; f.Added != 3 || f.Changes != 1 || len(f.Edits) != 1 {
 		t.Errorf("snapshot a.go = %+v, want the old counts", f)
 	}
 	if len(a.Files) != 1 || a.Added != 3 || a.CurrentTool != "Edit" {

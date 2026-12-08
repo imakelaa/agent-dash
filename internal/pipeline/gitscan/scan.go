@@ -264,11 +264,20 @@ func countLines(path string, size int64) int {
 // "git status" from refreshing the index, which would write to .git: the
 // dashboard must never write to the project.
 func git(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	return gitExit(ctx, dir, 0, args...)
+}
+
+// gitExit is git for commands that also succeed with exit code okExit,
+// such as "git diff --no-index", which exits 1 when the files differ.
+func gitExit(ctx context.Context, dir string, okExit int, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
 	out, err := cmd.Output()
 	if err != nil {
 		if ee, ok := errors.AsType[*exec.ExitError](err); ok {
+			if okExit != 0 && ee.ExitCode() == okExit {
+				return out, nil
+			}
 			msg, _, _ := strings.Cut(strings.TrimSpace(string(ee.Stderr)), "\n")
 			return nil, fmt.Errorf("git %s: %s", args[0], msg)
 		}
