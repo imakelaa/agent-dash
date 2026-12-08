@@ -91,11 +91,21 @@ func TestParseLine(t *testing.T) {
 			want: []Event{{Kind: KindToolResult, ToolID: "t", IsError: true}},
 		},
 		{
-			name: "Write create without a patch counts content lines",
+			name: "Write create without a patch adds every content line",
 			line: `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t"}]},"toolUseResult":{"type":"create","filePath":"/r/new.go","content":"a\nb\nc","structuredPatch":[],"originalFile":null}}`,
 			want: []Event{
 				{Kind: KindToolResult, ToolID: "t"},
-				{Kind: KindFileChange, ToolID: "t", Path: "/r/new.go", Added: 3},
+				{Kind: KindFileChange, ToolID: "t", Path: "/r/new.go", Added: 3,
+					Hunks: []Hunk{{NewStart: 1, NewLines: 3, Lines: []string{"+a", "+b", "+c"}}}},
+			},
+		},
+		{
+			name: "Write create: a final newline ends the last line",
+			line: `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t"}]},"toolUseResult":{"type":"create","filePath":"/r/new.go","content":"a\n\n","structuredPatch":[]}}`,
+			want: []Event{
+				{Kind: KindToolResult, ToolID: "t"},
+				{Kind: KindFileChange, ToolID: "t", Path: "/r/new.go", Added: 2,
+					Hunks: []Hunk{{NewStart: 1, NewLines: 2, Lines: []string{"+a", "+"}}}},
 			},
 		},
 		{
@@ -103,8 +113,9 @@ func TestParseLine(t *testing.T) {
 			line: `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t"}]},"toolUseResult":{"stdout":"","bashEditDiff":{"changedFiles":2,"moreFiles":0,"files":[{"filePath":"/r/a.go","hunks":[{"lines":[" x","-y","+z"]}]},{"filePath":"/r/b.go","deleted":true,"hunks":[]}]}}}`,
 			want: []Event{
 				{Kind: KindToolResult, ToolID: "t"},
-				{Kind: KindFileChange, ToolID: "t", Path: "/r/a.go", Added: 1, Removed: 1},
-				{Kind: KindFileChange, ToolID: "t", Path: "/r/b.go"},
+				{Kind: KindFileChange, ToolID: "t", Path: "/r/a.go", Added: 1, Removed: 1,
+					Hunks: []Hunk{{Lines: []string{" x", "-y", "+z"}}}},
+				{Kind: KindFileChange, ToolID: "t", Path: "/r/b.go"}, // deleted: no hunks
 			},
 		},
 		{
@@ -192,6 +203,10 @@ func TestParseSession(t *testing.T) {
 	if fc := events[3]; fc.Path != "/repo/main.go" || fc.Added != 2 || fc.Removed != 1 || fc.ToolID != "t1" {
 		t.Errorf("file change = %+v", fc)
 	}
+	wantHunks := []Hunk{{OldStart: 1, OldLines: 1, NewStart: 1, NewLines: 2, Lines: []string{"-a", "+b", "+c"}}}
+	if !reflect.DeepEqual(events[3].Hunks, wantHunks) {
+		t.Errorf("hunks = %+v, want %+v", events[3].Hunks, wantHunks)
+	}
 	if bash := events[4]; bash.Summary != "go test ./..." {
 		t.Errorf("bash summary = %q", bash.Summary)
 	}
@@ -204,7 +219,7 @@ func TestParseSession(t *testing.T) {
 }
 
 func TestCountLines(t *testing.T) {
-	added, removed := countLines([]hunk{
+	added, removed := countLines([]Hunk{
 		{Lines: []string{" ctx", "-old", "+new", "+more", `\ No newline at end of file`}},
 		{Lines: []string{"-gone"}},
 	})
