@@ -107,6 +107,13 @@ func (m Model) render() string {
 		return ""
 	}
 	w, full := m.width, m.width-frameSides
+	if a, f := m.diffFile(); m.mode == modeDiff && f != nil {
+		h := m.height - 2
+		return strings.Join(append(append(
+			[]string{edge("┌", "┐", m.diffTitle(a), fileCounts(f), w)},
+			boxed(m.renderDiff(a, f, full, h), full, h)...),
+			edge("└", "┘", footerHints(diffBindings), "", w)), "\n")
+	}
 	if a := m.selectedAgent(); m.mode == modeDetail && a != nil {
 		h := m.height - 2
 		return strings.Join(append(append(

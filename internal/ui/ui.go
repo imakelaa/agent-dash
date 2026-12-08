@@ -32,6 +32,7 @@ type mode uint8
 const (
 	modeList   mode = iota // the agent table and panels
 	modeDetail             // the selected agent's details
+	modeDiff               // the diff of one of the selected agent's files
 )
 
 // Model is the root Bubble Tea model for the dashboard.
@@ -58,6 +59,9 @@ type Model struct {
 	// detailFile is the path of the file under the detail view's cursor;
 	// "" or a path no longer listed selects the first file.
 	detailFile string
+
+	diffOffset int     // first line shown in the diff screen
+	gitDiff    gitDiff // on-disk diff, for a file with no recorded edits
 
 	sortCol string // title of the column rows are sorted by
 	sortRev bool   // reverse the column's natural order
@@ -112,9 +116,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		return m.sync(), nil
 
+	case gitDiffMsg:
+		if msg.path == m.gitDiff.path {
+			m.gitDiff = gitDiff{path: msg.path, done: true, text: msg.text, err: msg.err}
+		}
+		return m, nil
+
 	case tea.KeyPressMsg:
-		if m.mode == modeDetail {
+		switch m.mode {
+		case modeDetail:
 			return m.detailKey(msg)
+		case modeDiff:
+			return m.diffKey(msg)
 		}
 		return m.listKey(msg)
 	}
@@ -160,6 +173,8 @@ func (m Model) detailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case actBack:
 		m.mode = modeList
+	case actOpen:
+		return m.openDiff()
 	case actDown:
 		m = m.moveFile(1)
 	case actUp:
@@ -216,8 +231,12 @@ func (m Model) move(delta int) Model {
 func (m Model) sync() Model {
 	// The detail view needs its agent; if it is gone (its transcript was
 	// reset, say), fall back to the list.
-	if m.mode == modeDetail && m.selectedAgent() == nil {
+	if m.mode != modeList && m.selectedAgent() == nil {
 		m.mode = modeList
+	}
+	// Likewise the diff screen needs its file.
+	if _, f := m.diffFile(); m.mode == modeDiff && f == nil {
+		m.mode = modeDetail
 	}
 	rs := m.rows()
 	if len(rs) == 0 {
