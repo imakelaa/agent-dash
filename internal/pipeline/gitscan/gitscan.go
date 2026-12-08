@@ -6,6 +6,9 @@
 // on macOS and runs into watch limits on Linux. The interval adapts to
 // agent activity, so an idle project costs one "git status" a minute.
 //
+// Diff shows one file's changes against HEAD, on demand, for files that
+// have no diff recorded in a transcript.
+//
 // Git is run with GIT_OPTIONAL_LOCKS=0, so scanning never writes to the
 // repository.
 package gitscan
