@@ -150,6 +150,17 @@ func (a *Agent) OnlyCleared() bool {
 		a.ToolCalls == 0 && len(a.Files) == 0
 }
 
+// Blank reports whether a has nothing to show: no event with a time and
+// no lines changed. Claude Code can leave a session file holding only
+// untimed records, such as its title.
+func (a *Agent) Blank() bool {
+	return a.LastActive.IsZero() && a.Added == 0 && a.Removed == 0
+}
+
+// Hidden reports whether the dashboard leaves a out of the table and
+// the status counts: it is OnlyCleared or Blank.
+func (a *Agent) Hidden() bool { return a.OnlyCleared() || a.Blank() }
+
 // State is the live picture of every agent. The zero value is not usable;
 // call NewState. It is not safe for concurrent use: one goroutine applies
 // updates and takes snapshots.

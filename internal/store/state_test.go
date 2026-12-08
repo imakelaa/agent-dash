@@ -84,6 +84,17 @@ func command(sec int, text string) tr.Event {
 	return tr.Event{Kind: tr.KindCommand, Time: at(sec), Text: text}
 }
 
+func TestBlankUntilTimedEvent(t *testing.T) {
+	s := apply(update(mainKey, tr.Event{Kind: tr.KindTitle, Text: "untitled"}))
+	if a := s.Agent(mainKey); !a.Blank() || !a.Hidden() {
+		t.Error("Blank/Hidden = false for a session holding only an untimed title")
+	}
+	s.Apply(update(mainKey, prompt(1, "fix the bug")))
+	if a := s.Agent(mainKey); a.Blank() || a.Hidden() {
+		t.Error("Blank/Hidden = true after a timed prompt")
+	}
+}
+
 func TestCommandIsTaskUntilPrompt(t *testing.T) {
 	s := apply(update(mainKey, command(1, "/clear")))
 	a := s.Agent(mainKey)
