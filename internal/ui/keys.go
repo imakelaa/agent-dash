@@ -46,7 +46,7 @@ var bindings = []binding{
 
 // detailBindings are the keys of the detail view.
 var detailBindings = []binding{
-	{keys: []string{"j", "down"}, label: "j/k", desc: "scroll", act: actDown},
+	{keys: []string{"j", "down"}, label: "j/k", desc: "move", act: actDown},
 	{keys: []string{"k", "up"}, act: actUp},
 	{keys: []string{"esc", "backspace"}, label: "esc", desc: "back", act: actBack},
 	{keys: []string{"q", "ctrl+c"}, label: "q", desc: "quit", act: actQuit},
