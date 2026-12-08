@@ -43,6 +43,7 @@ var (
 	chipStyle     = lipgloss.NewStyle().Foreground(colorYellow)
 	warnStyle     = lipgloss.NewStyle().Foreground(colorYellow)
 	markerStyle   = lipgloss.NewStyle().Foreground(colorMarker)
+	hunkStyle     = lipgloss.NewStyle().Foreground(colorCyan)
 )
 
 // rowMarker leads every row's AGENT cell, coloured by the row's status
