@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -170,20 +171,76 @@ func TestToolsTrimmed(t *testing.T) {
 }
 
 func TestFileChanges(t *testing.T) {
+	hunks := []tr.Hunk{{OldStart: 1, OldLines: 1, NewStart: 1, NewLines: 1, Lines: []string{"-a", "+b"}}}
+	edit := fileChange(4, "t2", "/repo/a.go", 2, 0)
+	edit.Hunks = hunks
 	s := apply(update(mainKey,
-		fileChange(1, "t1", "/repo/a.go", 3, 1),
-		fileChange(2, "t2", "/repo/a.go", 2, 0),
-		fileChange(3, "t3", "/repo/b.go", 10, 4),
+		fileChange(1, "gone", "/repo/a.go", 3, 1), // before any prompt; call unknown
+		prompt(2, "p1"),
+		prompt(3, "p2"),
+		toolUse(3, "t2", "Edit"),
+		edit,
+		fileChange(5, "t3", "/repo/b.go", 10, 4),
 	))
 	a := s.Agent(mainKey)
 	if a.Added != 15 || a.Removed != 5 {
 		t.Errorf("Added, Removed = %d, %d, want 15, 5", a.Added, a.Removed)
 	}
-	if got, want := *a.Files["/repo/a.go"], (FileStat{Added: 5, Removed: 1, Changes: 2, Confidence: attribution.Exact, Last: at(2)}); got != want {
-		t.Errorf("a.go = %+v, want %+v", got, want)
-	}
 	if len(a.Files) != 2 {
 		t.Errorf("len(Files) = %d, want 2", len(a.Files))
+	}
+	f := a.Files["/repo/a.go"]
+	if f.Added != 5 || f.Removed != 1 || f.Changes != 2 || f.Confidence != attribution.Exact || f.Last != at(4) {
+		t.Errorf("a.go = %+v", f)
+	}
+	want := []Edit{
+		{Time: at(1)},
+		{Time: at(4), Prompt: 2, Tool: "Edit", Hunks: hunks},
+	}
+	if !reflect.DeepEqual(f.Edits, want) {
+		t.Errorf("a.go edits =\n%+v\nwant\n%+v", f.Edits, want)
+	}
+}
+
+func TestCapHunks(t *testing.T) {
+	lines := func(n int) []string { return make([]string, n) }
+	tests := []struct {
+		name        string
+		in          []int // lines per hunk
+		wantKept    []int
+		wantOmitted int
+	}{
+		{"all fit, exactly at the cap", []int{3, 2}, []int{3, 2}, 0},
+		{"cut part way through a hunk", []int{3, 4}, []int{3, 2}, 2},
+		{"hunks past the cap are dropped", []int{5, 2, 1}, []int{5}, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var in []tr.Hunk
+			for _, n := range tt.in {
+				in = append(in, tr.Hunk{Lines: lines(n)})
+			}
+			kept, omitted := capHunks(in, 5)
+			var got []int
+			for _, h := range kept {
+				got = append(got, len(h.Lines))
+			}
+			if !reflect.DeepEqual(got, tt.wantKept) || omitted != tt.wantOmitted {
+				t.Errorf("kept %v, omitted %d; want %v, %d", got, omitted, tt.wantKept, tt.wantOmitted)
+			}
+		})
+	}
+}
+
+func TestUnrecordedChange(t *testing.T) {
+	s := apply(update(mainKey, fileChange(1, "t1", "/repo/a.go", 1, 0)))
+	s.Attribute(
+		attribution.Change{Worktree: "/repo", Path: "/repo/a.go", Latest: at(2), Added: 4},
+		attribution.Result{Confidence: attribution.Probable, Agent: mainKey},
+	)
+	f := s.Agent(mainKey).Files["/repo/a.go"]
+	if !f.Unrecorded || f.Confidence != attribution.Exact || len(f.Edits) != 1 || f.Added != 5 {
+		t.Errorf("a.go = %+v, want Unrecorded, still Exact, 1 edit, Added 5", f)
 	}
 }
 
