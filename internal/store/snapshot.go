@@ -40,6 +40,8 @@ func (a *Agent) clone() Agent {
 	c := *a
 	c.Files = make(map[string]*FileStat, len(a.Files))
 	for path, f := range a.Files {
+		// fc shares f's Edits: they are only appended to, and the copy
+		// never reads past its own length, so copying them is not needed.
 		fc := *f
 		c.Files[path] = &fc
 	}
