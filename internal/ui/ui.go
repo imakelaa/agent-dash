@@ -55,6 +55,9 @@ type Model struct {
 	offset   int
 
 	detailOffset int // first line shown in the detail view
+	// detailFile is the path of the file under the detail view's cursor;
+	// "" or a path no longer listed selects the first file.
+	detailFile string
 
 	sortCol string // title of the column rows are sorted by
 	sortRev bool   // reverse the column's natural order
@@ -125,7 +128,7 @@ func (m Model) listKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case actOpen:
 		if m.selectedAgent() != nil {
-			m.mode, m.detailOffset = modeDetail, 0
+			m.mode, m.detailOffset, m.detailFile = modeDetail, 0, ""
 		}
 	case actDown:
 		m = m.move(1)
@@ -158,22 +161,38 @@ func (m Model) detailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case actBack:
 		m.mode = modeList
 	case actDown:
-		m = m.scrollDetail(1)
+		m = m.moveFile(1)
 	case actUp:
-		m = m.scrollDetail(-1)
+		m = m.moveFile(-1)
 	}
 	return m, nil
 }
 
-// scrollDetail moves the detail view by delta lines, stopping when its
-// last line is on screen.
-func (m Model) scrollDetail(delta int) Model {
+// moveFile moves the detail view's file cursor by delta files and
+// scrolls just enough to keep it on screen. Moving up from the first
+// file scrolls back to the top, so the fields above the list can be
+// read. An agent with no files has no cursor: the view scrolls instead.
+func (m Model) moveFile(delta int) Model {
 	a := m.selectedAgent()
 	if a == nil {
 		return m
 	}
-	n := len(m.detailLines(a, m.width-frameSides))
-	m.detailOffset = clampOffset(m.detailOffset+delta, n, m.height-2)
+	lines, filesAt := m.detailLines(a, m.width-frameSides)
+	h := m.height - 2
+	paths := sortedFiles(a)
+	if len(paths) == 0 {
+		m.detailOffset = clampOffset(m.detailOffset+delta, len(lines), h)
+		return m
+	}
+	i := fileIndex(paths, m.detailFile)
+	if delta < 0 && i == 0 {
+		m.detailFile, m.detailOffset = paths[0], 0
+		return m
+	}
+	i = max(0, min(i+delta, len(paths)-1))
+	m.detailFile = paths[i]
+	line := filesAt + i
+	m.detailOffset = clampOffset(min(max(m.detailOffset, line-h+1), line), len(lines), h)
 	return m
 }
 

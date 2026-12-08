@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/imakelaa/agent-dash/internal/pipeline/attribution"
 	"github.com/imakelaa/agent-dash/internal/store"
@@ -29,7 +30,7 @@ const userOtherAbout = "Files that changed on disk with no agent behind them: " 
 // renderDetail draws the selected agent's details, w cells wide and h
 // lines tall, scrolled to the model's detail offset.
 func (m Model) renderDetail(a *store.Agent, w, h int) string {
-	lines := m.detailLines(a, w)
+	lines, _ := m.detailLines(a, w)
 	off := clampOffset(m.detailOffset, len(lines), h)
 	return strings.Join(lines[off:min(off+h, len(lines))], "\n")
 }
@@ -42,11 +43,12 @@ func clampOffset(off, n, h int) int {
 
 // detailLines is the whole detail view, w cells wide: who the agent is,
 // where it works, what it was asked, its totals, then the files it
-// changed with how sure the dashboard is that it changed them.
-func (m Model) detailLines(a *store.Agent, w int) []string {
+// changed with how sure the dashboard is that it changed them. filesAt
+// is the index of the first file's line; the selected file is
+// highlighted.
+func (m Model) detailLines(a *store.Agent, w int) (lines []string, filesAt int) {
 	valueW := max(w-detailLabelWidth-1, 1)
 
-	var lines []string
 	field := func(name, value string) {
 		if value == "" {
 			value = dimStyle.Render("—")
@@ -100,14 +102,16 @@ func (m Model) detailLines(a *store.Agent, w int) []string {
 
 	if len(a.Files) > 0 {
 		lines = append(lines, "", headerStyle.Render("FILES"))
-		lines = append(lines, fileLines(a, w)...)
+		filesAt = len(lines)
+		paths := sortedFiles(a)
+		lines = append(lines, fileLines(a, paths, fileIndex(paths, m.detailFile), w)...)
 	}
-	return lines
+	return lines, filesAt
 }
 
-// fileLines lists a's files, most recently changed first: the label, the
-// lines added and removed, and the path relative to the worktree.
-func fileLines(a *store.Agent, w int) []string {
+// sortedFiles returns the paths of a's files, most recently changed
+// first: the order the detail view lists them in.
+func sortedFiles(a *store.Agent) []string {
 	paths := make([]string, 0, len(a.Files))
 	for p := range a.Files {
 		paths = append(paths, p)
@@ -115,10 +119,22 @@ func fileLines(a *store.Agent, w int) []string {
 	slices.SortFunc(paths, func(x, y string) int {
 		return cmp.Or(a.Files[y].Last.Compare(a.Files[x].Last), strings.Compare(x, y))
 	})
+	return paths
+}
 
+// fileIndex returns the index of path in paths, or 0 if it is not there,
+// so a file that went away hands the cursor to the first.
+func fileIndex(paths []string, path string) int {
+	return max(slices.Index(paths, path), 0)
+}
+
+// fileLines lists a's files in the order of paths: the label, the lines
+// added and removed, and the path relative to the worktree. The line at
+// index sel is highlighted.
+func fileLines(a *store.Agent, paths []string, sel, w int) []string {
 	pathW := max(w-badgeWidth-linesWidth-2, 1)
 	lines := make([]string, 0, len(paths))
-	for _, p := range paths {
+	for i, p := range paths {
 		f := a.Files[p]
 		badge := none.text
 		if f.Confidence != 0 {
@@ -126,7 +142,12 @@ func fileLines(a *store.Agent, w int) []string {
 		}
 		counts := addedStyle.Render(fmt.Sprintf("+%d", f.Added)) + " " +
 			removedStyle.Render(fmt.Sprintf("−%d", f.Removed))
-		lines = append(lines, fit(badge, badgeWidth)+" "+fit(counts, linesWidth)+" "+fit(relTo(a.Worktree, p), pathW))
+		line := fit(badge, badgeWidth) + " " + fit(counts, linesWidth) + " " + fit(relTo(a.Worktree, p), pathW)
+		if i == sel {
+			// Restyle the whole line, as the table does for its cursor.
+			line = selectedStyle.Render(fit(ansi.Strip(line), w))
+		}
+		lines = append(lines, line)
 	}
 	return lines
 }
