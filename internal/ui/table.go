@@ -112,8 +112,8 @@ var allColumns = []column{
 	{title: "LAST", min: 4, max: 5, drop: 50, right: true, render: Model.lastCell, cmp: byLast},
 }
 
-// defaultSort is the column the table is sorted by at startup: errored
-// agents first, then active ones.
+// defaultSort is the column the table is sorted by at startup: agents
+// waiting on the human first, then errored, then active ones.
 const defaultSort = "STATUS"
 
 // columns returns the columns worth showing for rows, with the sort
@@ -391,7 +391,7 @@ func (m Model) toolCell(r row) cell {
 		}
 		break
 	}
-	if r.status != store.Active {
+	if r.status != store.Active && r.status != store.Waiting {
 		c.text, c.tail = dimStyle.Render(c.text), dimStyle.Render(c.tail)
 	}
 	return c
@@ -448,6 +448,7 @@ func (m Model) lastCell(r row) cell {
 
 // statusGlyphs mark each status at a glance.
 var statusGlyphs = map[store.Status]string{
+	store.Waiting: "?",
 	store.Active:  "●",
 	store.Errored: "✗",
 	store.Done:    "✓",
@@ -456,10 +457,11 @@ var statusGlyphs = map[store.Status]string{
 
 // statusRank orders statuses by urgency for sorting.
 var statusRank = map[store.Status]int{
-	store.Errored: 0,
-	store.Active:  1,
-	store.Done:    2,
-	store.Idle:    3,
+	store.Waiting: 0,
+	store.Errored: 1,
+	store.Active:  2,
+	store.Done:    3,
+	store.Idle:    4,
 }
 
 // Column orderings. See column.cmp.

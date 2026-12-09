@@ -17,10 +17,11 @@ var (
 	colorDim = lipgloss.Color("8")
 	// colorGreen is forest green, a fixed colour: many themes' green
 	// sits too close to their yellow (idle) to tell apart at a glance.
-	colorGreen  = lipgloss.Color("#228B22")
-	colorRed    = lipgloss.Color("1")
-	colorYellow = lipgloss.Color("3")
-	colorCyan   = lipgloss.Color("6")
+	colorGreen   = lipgloss.Color("#228B22")
+	colorRed     = lipgloss.Color("1")
+	colorYellow  = lipgloss.Color("3")
+	colorCyan    = lipgloss.Color("6")
+	colorMagenta = lipgloss.Color("5")
 
 	// colorMarker is ultramarine blue. It is a fixed colour, not a
 	// palette slot, chosen mid-bright so it reads on light and dark
@@ -62,6 +63,7 @@ var confidenceStyles = map[attribution.Confidence]lipgloss.Style{
 // statusStyles colours each status wherever it is shown: the row
 // marker, the STATUS column, the detail view and the summary line.
 var statusStyles = map[store.Status]lipgloss.Style{
+	store.Waiting: lipgloss.NewStyle().Foreground(colorMagenta),
 	store.Active:  lipgloss.NewStyle().Foreground(colorCyan),
 	store.Errored: lipgloss.NewStyle().Foreground(colorRed),
 	store.Done:    lipgloss.NewStyle().Foreground(colorGreen),

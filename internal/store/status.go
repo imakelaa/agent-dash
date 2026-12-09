@@ -1,6 +1,9 @@
 package store
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // doneFor is how long a main agent shows as done after its turn ends,
 // before it counts as idle.
@@ -26,13 +29,21 @@ const (
 	// Errored is an agent whose last activity ended in an API error or a
 	// Stop hook stopping it.
 	Errored
+	// Waiting is an agent blocked mid-turn on a question to the human:
+	// it called one of askTools and has had no answer yet.
+	Waiting
 )
+
+// askTools are the tools an agent calls to ask the human something and
+// wait for the answer. Their call stays pending until the human replies.
+var askTools = []string{"AskUserQuestion", "ExitPlanMode"}
 
 var statusNames = [...]string{
 	Active:  "active",
 	Idle:    "idle",
 	Done:    "done",
 	Errored: "errored",
+	Waiting: "waiting",
 }
 
 // String returns the status as shown in the dashboard, such as "idle".
@@ -47,10 +58,12 @@ func (s Status) String() string {
 //
 //  1. a finished or killed subagent is done;
 //  2. an agent with an error is errored;
-//  3. an open turn is active, unless silent for longer than idleAfter: it
+//  3. an open turn with an unanswered ask tool call is waiting, however
+//     long it has been silent: the human may take a while to reply;
+//  4. an open turn is active, unless silent for longer than idleAfter: it
 //     may have been closed without a final record;
-//  4. a turn that ended (not interrupted) within doneFor is done;
-//  5. anything else is idle.
+//  5. a turn that ended (not interrupted) within doneFor is done;
+//  6. anything else is idle.
 func (a *Agent) Status(now time.Time, idleAfter time.Duration) Status {
 	silent := now.Sub(a.LastActive)
 	switch {
@@ -58,6 +71,8 @@ func (a *Agent) Status(now time.Time, idleAfter time.Duration) Status {
 		return Done
 	case a.Error != "":
 		return Errored
+	case a.TurnOpen && a.asking():
+		return Waiting
 	case a.TurnOpen && silent <= idleAfter:
 		return Active
 	case !a.TurnOpen && !a.Interrupted && !a.LastActive.IsZero() && silent <= doneFor:
@@ -65,4 +80,13 @@ func (a *Agent) Status(now time.Time, idleAfter time.Duration) Status {
 	default:
 		return Idle
 	}
+}
+
+// asking reports whether a has an ask tool call still waiting for its
+// result. A call left pending when its turn closed is marked Abandoned,
+// so only a call in the open turn counts.
+func (a *Agent) asking() bool {
+	return slices.ContainsFunc(a.Tools, func(c ToolCall) bool {
+		return c.Outcome == Pending && slices.Contains(askTools, c.Tool)
+	})
 }
