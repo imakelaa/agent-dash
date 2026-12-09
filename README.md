@@ -35,6 +35,18 @@ listed at the bottom of the screen.
 
 Run `bin/agent-dash -h` for all flags.
 
+## Reviewing changes
+
+Press `enter` on an agent to open its detail view, move to a file with `j`/`k`,
+and press `enter` again to see its diff:
+
+- **Recorded edits**: what the agent changed, one block per tool call, with the
+  prompt it was working on. Each edit shows at most 200 lines.
+- **No recorded edit** (a probable or user/other change): the file's on-disk
+  diff against `HEAD`, marked as possibly including changes by others.
+
+Diffs are held in memory only and never written to disk.
+
 ## Develop
 
 ```sh
@@ -47,7 +59,7 @@ Dashboard:
 ![image](./images/readme/dashview.png)
 Detail View:
 ![image](./images/readme/detailview.png)
-
+![image](./images/readme/fileview.png)
 ## Current Scope
 Currently (as of Dec 5 2026):
 - only for Claude Code
