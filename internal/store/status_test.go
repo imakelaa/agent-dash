@@ -46,6 +46,13 @@ func TestStatus(t *testing.T) {
 		{"stop hook", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), interrupt(3, tr.CauseStopHook))}, at(4), Errored},
 		{"errored beats idle", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), apiErr)}, at(1000), Errored},
 		{"error cleared by retry", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), apiErr, prompt(5, "again"))}, at(6), Active},
+
+		// waiting
+		{"asked a question", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), toolUse(1, "q", "AskUserQuestion"))}, at(2), Waiting},
+		{"plan approval, never idles", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), toolUse(1, "q", "ExitPlanMode"))}, at(1000), Waiting},
+		{"asking alongside another call", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), toolUse(1, "q", "AskUserQuestion"), toolUse(1, "t", "Bash"), toolResult(2, "t", false))}, at(3), Waiting},
+		{"question answered", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), toolUse(1, "q", "AskUserQuestion"), toolResult(5, "q", false))}, at(6), Active},
+		{"question dismissed by interrupt", mainKey, []collector.Update{update(mainKey, prompt(0, "p"), toolUse(1, "q", "AskUserQuestion"), interrupt(5, tr.CauseUserToolUse))}, at(6), Idle},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
