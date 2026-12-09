@@ -139,7 +139,7 @@ func boolOrder(a, b bool) int {
 // holding only /clear is always hidden: it has nothing to show.
 func (m Model) keep(r row) bool {
 	switch {
-	case r.agent.OnlyCleared():
+	case r.agent.Hidden():
 		return false
 	case m.statusFilter != 0 && r.status != m.statusFilter:
 		return false
@@ -198,7 +198,7 @@ func (m Model) cycleSort(delta int) Model {
 }
 
 // statusCycle is the order f steps through; 0 shows every status.
-var statusCycle = []store.Status{0, store.Active, store.Errored, store.Done, store.Idle}
+var statusCycle = []store.Status{0, store.Waiting, store.Active, store.Errored, store.Done, store.Idle}
 
 // cycleStatus shows only the next status in statusCycle.
 func (m Model) cycleStatus() Model {
