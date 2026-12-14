@@ -10,6 +10,13 @@ config file format and the tool's output.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
+### Fixed
+
+- `brew install imakelaa/tap/agent-dash` now works: the Homebrew cask was
+  not published for 0.1.0.
+
 ## [0.1.0] - 2026-12-14
 
 First release.
@@ -39,5 +46,6 @@ First release.
   (`brew install imakelaa/tap/agent-dash`) and rolling `edge` builds from
   `main`.
 
-[Unreleased]: https://github.com/imakelaa/agent-dash/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/imakelaa/agent-dash/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/imakelaa/agent-dash/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/imakelaa/agent-dash/releases/tag/v0.1.0
