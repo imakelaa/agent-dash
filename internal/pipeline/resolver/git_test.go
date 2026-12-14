@@ -100,9 +100,19 @@ func TestMainRootOutsideRepo(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
-	dir := t.TempDir()
-	if got := mainRoot(context.Background(), dir); got != dir {
-		t.Errorf("mainRoot(%q) = %q, want the path unchanged", dir, got)
+	// Reached through a symlink, the result is the real path: that is the
+	// path Claude Code encodes into the transcript folder name.
+	base := t.TempDir()
+	real := filepath.Join(base, "real")
+	link := filepath.Join(base, "link")
+	if err := os.Mkdir(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if got, want := mainRoot(context.Background(), link), canonical(real); got != want {
+		t.Errorf("mainRoot(%q) = %q, want the real path %q", link, got, want)
 	}
 }
 

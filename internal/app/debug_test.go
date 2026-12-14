@@ -115,13 +115,20 @@ func TestDebugEventsEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	project := t.TempDir() // not a git repo: the resolver uses it as is
-	tdir := filepath.Join(agent, "projects", encodeDir(project))
+	project := t.TempDir() // not a git repo
+	// Claude Code records the real path, so name the transcript folder
+	// after it. On macOS the temp dir sits behind a symlink (/var ->
+	// /private/var), so this also covers resolving --project-dir.
+	realProject, err := filepath.EvalSymlinks(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tdir := filepath.Join(agent, "projects", encodeDir(realProject))
 	if err := os.MkdirAll(tdir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	line := fmt.Sprintf(`{"type":"user","cwd":%q,"sessionId":"s","timestamp":%q,"message":{"role":"user","content":"hello"}}`+"\n",
-		project, time.Now().UTC().Format(time.RFC3339))
+		realProject, time.Now().UTC().Format(time.RFC3339))
 	if err := os.WriteFile(filepath.Join(tdir, "3f2a9c1e-0000-4000-8000-000000000000.jsonl"), []byte(line), 0o600); err != nil {
 		t.Fatal(err)
 	}
