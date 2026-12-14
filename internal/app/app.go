@@ -31,7 +31,7 @@ import (
 )
 
 // Version is the program version printed by --version. The main package
-// sets it from its build-time version string.
+// sets it with ResolveVersion.
 var Version = "dev"
 
 // Exit codes returned by Run.

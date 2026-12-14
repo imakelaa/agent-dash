@@ -1,0 +1,62 @@
+# GoReleaser config for stable releases. Docs: https://goreleaser.com
+# Dry run locally: goreleaser release --snapshot --clean (output in ./dist)
+version: 2
+
+project_name: agent-dash
+
+builds:
+  - id: agent-dash
+    main: ./cmd/agent-dash
+    binary: agent-dash
+    env:
+      - CGO_ENABLED=0
+    # Windows is build-only (compiled in CI, never tested), so it ships no binaries.
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    # The "v" prefix keeps --version consistent with `go install ...@vX.Y.Z`.
+    ldflags:
+      - -s -w -X main.version=v{{ .Version }}
+    # Use the commit time, not build time, so rebuilding a tag gives identical files.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    # e.g. agent-dash_0.1.0_darwin_arm64.tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+# Release notes come from CHANGELOG.md, not from commit messages.
+changelog:
+  disable: true
+
+release:
+  # Tags like v0.1.0-rc.1 become GitHub prereleases.
+  prerelease: auto
+
+homebrew_casks:
+  - name: agent-dash
+    repository:
+      owner: imakelaa
+      name: homebrew-tap
+      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+    directory: Casks
+    homepage: https://github.com/imakelaa/agent-dash
+    description: Terminal dashboard for monitoring coding agents
+    license: MIT
+    # Prereleases (rc tags) don't update the tap, so brew users only get stable versions.
+    skip_upload: auto
+    commit_author:
+      name: goreleaserbot
+      email: bot@goreleaser.com
+    commit_msg_template: "chore: update {{ .ProjectName }} to {{ .Tag }}"
+    # The binary isn't notarized. Without this, macOS Gatekeeper blocks it on first run.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/agent-dash"]
+          end
