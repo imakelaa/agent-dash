@@ -23,8 +23,16 @@ builds:
 
 archives:
   - formats: [tar.gz]
-    # e.g. agent-dash_0.1.0_darwin_arm64.tar.gz
-    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # Stable: agent-dash_0.1.0_darwin_arm64.tar.gz
+    # Edge (snapshot): agent-dash_edge_darwin_arm64.tar.gz, a fixed name so
+    # the download URL on the rolling "edge" release never changes.
+    name_template: >-
+      {{ .ProjectName }}_{{ if .IsSnapshot }}edge{{ else }}{{ .Version }}{{ end }}_{{ .Os }}_{{ .Arch }}
+
+# Edge builds (edge.yml) run as snapshots. After v0.1.0 they report e.g.
+# v0.1.1-edge+abc1234: a prerelease of the next patch, tagged with its commit.
+snapshot:
+  version_template: "{{ incpatch .Version }}-edge+{{ .ShortCommit }}"
 
 checksum:
   name_template: checksums.txt
