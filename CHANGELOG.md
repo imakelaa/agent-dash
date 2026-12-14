@@ -10,6 +10,8 @@ config file format and the tool's output.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-14
+
 First release.
 
 ### Added
@@ -37,4 +39,5 @@ First release.
   (`brew install imakelaa/tap/agent-dash`) and rolling `edge` builds from
   `main`.
 
-[Unreleased]: https://github.com/imakelaa/agent-dash/commits/main
+[Unreleased]: https://github.com/imakelaa/agent-dash/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/imakelaa/agent-dash/releases/tag/v0.1.0
