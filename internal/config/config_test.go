@@ -230,6 +230,38 @@ func TestValidateAgentHome(t *testing.T) {
 	}
 }
 
+func TestValidateProjectDir(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file.txt")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		path    string
+		wantErr string // substring; empty means no error
+	}{
+		{"existing dir", dir, ""},
+		{"missing", filepath.Join(dir, "typo"), "does not exist"},
+		{"regular file", file, "not a directory"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateProjectDir(tt.path)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Errorf("ValidateProjectDir() = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) || !strings.Contains(err.Error(), "--project-dir") {
+				t.Errorf("ValidateProjectDir() = %v, want error mentioning %q and --project-dir", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestDetectAgentHome(t *testing.T) {
 	home := fakeHome(t)
 

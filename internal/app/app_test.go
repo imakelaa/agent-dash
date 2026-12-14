@@ -212,6 +212,20 @@ func TestDashStaleAgentHome(t *testing.T) {
 	}
 }
 
+func TestDashRejectsMissingProjectDir(t *testing.T) {
+	home := fakeHome(t)
+	agent := makeAgentHome(t, filepath.Join(home, "agent"))
+	path, _ := config.FilePath()
+	if err := config.Save(path, config.File{LocalCodingAgentDir: agent}); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(home, "no-such-project")
+	code, _, errOut := run(t, cancelled(), "", "--debug-events", "--project-dir", missing)
+	if code != exitError || !strings.Contains(errOut, "does not exist") {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+}
+
 func TestDashRejectsNonPositiveIdleAfter(t *testing.T) {
 	home := fakeHome(t)
 	agent := makeAgentHome(t, filepath.Join(home, "agent"))

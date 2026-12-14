@@ -221,6 +221,23 @@ func ValidateAgentHome(dir string) error {
 	}
 }
 
+// ValidateProjectDir checks that dir exists and is a directory. Without
+// this, a mistyped project path would show an empty dashboard that looks
+// the same as "no agents running".
+func ValidateProjectDir(dir string) error {
+	info, err := os.Stat(dir)
+	switch {
+	case err == nil && info.IsDir():
+		return nil
+	case err == nil:
+		return fmt.Errorf("project directory %s is not a directory; check --project-dir", dir)
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("project directory %s does not exist; check --project-dir", dir)
+	default:
+		return fmt.Errorf("checking project directory %s: %w", dir, err)
+	}
+}
+
 // dataHome returns $XDG_DATA_HOME, falling back to ~/.local/share.
 func dataHome() (string, error) {
 	if d := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(d) {

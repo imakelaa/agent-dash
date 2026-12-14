@@ -255,6 +255,9 @@ func (c *cli) resolveConfig(fs *flag.FlagSet, fl dashFlags) (config.Config, erro
 	if err := cfg.Normalize(); err != nil {
 		return config.Config{}, err
 	}
+	if err := config.ValidateProjectDir(cfg.ProjectDir); err != nil {
+		return config.Config{}, err
+	}
 	// The saved agent home may have moved or been deleted since init.
 	if err := config.ValidateAgentHome(cfg.LocalCodingAgentDir); err != nil {
 		return config.Config{}, err
