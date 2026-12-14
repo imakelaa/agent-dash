@@ -3,8 +3,6 @@
 A terminal dashboard for monitoring coding agents such as Claude
 Code while they work on a project.
 
-> **Status: early development.** Not yet released.
-
 ## Features
 
 - Live view of every agent working on one project, including agents in git
@@ -119,6 +117,7 @@ Dashboard:
 Detail View:
 ![image](./images/readme/detailview.png)
 ![image](./images/readme/fileview.png)
+
 ## Current Scope
 Currently (as of Dec 5 2026):
 - only for Claude Code
@@ -127,4 +126,8 @@ Currently (as of Dec 5 2026):
 
 ## License
 
-[MIT](LICENSE)
+Copyright (c) 2026 Pakhi Sinha. Released under the [MIT License](LICENSE).
+
+You may use, copy, modify and distribute agent-dash, including in commercial
+work, as long as you keep the copyright and license notice. It comes with no
+warranty.
