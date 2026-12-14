@@ -21,7 +21,6 @@ func fakeHome(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home) // Windows
 	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("XDG_DATA_HOME", "")
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache")) // Linux
 	t.Setenv("LocalAppData", filepath.Join(home, "LocalAppData"))
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
@@ -142,22 +141,6 @@ func TestInitNothingDetected(t *testing.T) {
 	}
 }
 
-func TestInitKeepsOtherSettings(t *testing.T) {
-	home := fakeHome(t)
-	agent := makeAgentHome(t, filepath.Join(home, "agent"))
-	path, _ := config.FilePath()
-	if err := config.Save(path, config.File{LocalCodingAgentDir: "/old", RawRetentionDays: 7}); err != nil {
-		t.Fatal(err)
-	}
-
-	if code, _, errOut := run(t, context.Background(), "", "init", "--agent-home", agent); code != exitOK {
-		t.Fatalf("code=%d stderr=%q", code, errOut)
-	}
-	if f := loadConfig(t); f.LocalCodingAgentDir != agent || f.RawRetentionDays != 7 {
-		t.Errorf("config = %+v, want agent home replaced and retention kept", f)
-	}
-}
-
 func TestBadFlagIsUsageError(t *testing.T) {
 	fakeHome(t)
 	for _, args := range [][]string{{"--nope"}, {"init", "--nope"}, {"stray-arg"}} {
@@ -239,7 +222,7 @@ func TestDashRejectsNonPositiveIdleAfter(t *testing.T) {
 }
 
 func TestApplyFlagsOnlyTypedFlags(t *testing.T) {
-	fileValues := config.Config{ProjectDir: "/from/file", DBPath: "/file.db", IdleAfter: 5 * time.Minute}
+	fileValues := config.Config{ProjectDir: "/from/file", IdleAfter: 5 * time.Minute}
 
 	tests := []struct {
 		name string
@@ -249,8 +232,8 @@ func TestApplyFlagsOnlyTypedFlags(t *testing.T) {
 		{"no flags keeps file values", nil, fileValues},
 		{
 			"typed flags override",
-			[]string{"--db", "/flag.db", "--idle-after", "30s", "--debug-events"},
-			config.Config{ProjectDir: "/from/file", DBPath: "/flag.db", IdleAfter: 30 * time.Second, DebugEvents: true},
+			[]string{"--project-dir", "/flag", "--idle-after", "30s", "--debug-events"},
+			config.Config{ProjectDir: "/flag", IdleAfter: 30 * time.Second, DebugEvents: true},
 		},
 	}
 	for _, tt := range tests {
@@ -258,7 +241,6 @@ func TestApplyFlagsOnlyTypedFlags(t *testing.T) {
 			var fl dashFlags
 			fs := flag.NewFlagSet("test", flag.ContinueOnError)
 			fs.StringVar(&fl.projectDir, "project-dir", "", "")
-			fs.StringVar(&fl.dbPath, "db", "", "")
 			fs.DurationVar(&fl.idleAfter, "idle-after", config.DefaultIdleAfter, "")
 			fs.BoolVar(&fl.debugEvents, "debug-events", false, "")
 			if err := fs.Parse(tt.args); err != nil {

@@ -5,8 +5,7 @@
 //
 //  1. Built-in defaults (see Defaults).
 //  2. The config file written by "agent-dash init" (see Load and Save),
-//     applied with File.Apply. It holds the agent home and optional
-//     settings such as raw event retention.
+//     applied with File.Apply. It holds the agent home.
 //  3. Command-line flags, applied by the caller.
 //
 // After the layers are applied, call Config.Normalize to expand ~ and make
@@ -28,11 +27,8 @@ import (
 // appName names the per-user config and data subdirectories.
 const appName = "agent-dash"
 
-// Default values for durations.
-const (
-	DefaultIdleAfter    = 2 * time.Minute
-	DefaultRawRetention = 30 * 24 * time.Hour
-)
+// DefaultIdleAfter is how long an agent can be silent before it shows as idle.
+const DefaultIdleAfter = 2 * time.Minute
 
 // ErrNoConfig is returned by Load when the config file does not exist,
 // which means "agent-dash init" has not run yet.
@@ -42,9 +38,7 @@ var ErrNoConfig = errors.New("no config file")
 type Config struct {
 	LocalCodingAgentDir string        // agent home, from the config file (e.g. ~/.claude)
 	ProjectDir          string        // project to monitor; default: current directory
-	DBPath              string        // SQLite history; default: ~/.local/share/agent-dash/agent-dash.db
 	IdleAfter           time.Duration // inactivity before an agent shows as idle
-	RawRetention        time.Duration // how long raw events are kept before pruning
 	LogPath             string        // diagnostic log; default: <user cache dir>/agent-dash/agent-dash.log
 	DebugEvents         bool          // print normalized events to stderr instead of the TUI
 }
@@ -54,9 +48,6 @@ type Config struct {
 type File struct {
 	// LocalCodingAgentDir is the coding agent's data directory.
 	LocalCodingAgentDir string `toml:"agent_home"`
-	// RawRetentionDays is how many days raw events are kept. Zero or
-	// absent means DefaultRawRetention.
-	RawRetentionDays int `toml:"raw_retention_days,omitzero"`
 }
 
 // Apply copies the settings that are set in f onto c. Settings left at
@@ -64,9 +55,6 @@ type File struct {
 func (f File) Apply(c *Config) {
 	if f.LocalCodingAgentDir != "" {
 		c.LocalCodingAgentDir = f.LocalCodingAgentDir
-	}
-	if f.RawRetentionDays > 0 {
-		c.RawRetention = time.Duration(f.RawRetentionDays) * 24 * time.Hour
 	}
 }
 
@@ -78,20 +66,14 @@ func Defaults() (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("finding current directory: %w", err)
 	}
-	dataDir, err := dataHome()
-	if err != nil {
-		return Config{}, err
-	}
 	cacheDir, err := os.UserCacheDir()
 	if err != nil {
 		return Config{}, fmt.Errorf("finding user cache directory: %w", err)
 	}
 	return Config{
-		ProjectDir:   cwd,
-		DBPath:       filepath.Join(dataDir, appName, appName+".db"),
-		IdleAfter:    DefaultIdleAfter,
-		RawRetention: DefaultRawRetention,
-		LogPath:      filepath.Join(cacheDir, appName, appName+".log"),
+		ProjectDir: cwd,
+		IdleAfter:  DefaultIdleAfter,
+		LogPath:    filepath.Join(cacheDir, appName, appName+".log"),
 	}, nil
 }
 
@@ -102,7 +84,7 @@ func (c *Config) Normalize() error {
 	if err != nil {
 		return fmt.Errorf("finding home directory: %w", err)
 	}
-	for _, p := range []*string{&c.LocalCodingAgentDir, &c.ProjectDir, &c.DBPath, &c.LogPath} {
+	for _, p := range []*string{&c.LocalCodingAgentDir, &c.ProjectDir, &c.LogPath} {
 		if *p == "" {
 			continue
 		}
@@ -137,9 +119,6 @@ func Load(path string) (File, error) {
 			return File{}, fmt.Errorf("%w at %s", ErrNoConfig, path)
 		}
 		return File{}, fmt.Errorf("reading config %s: %w", path, err)
-	}
-	if f.RawRetentionDays < 0 {
-		return File{}, fmt.Errorf("config %s: raw_retention_days must not be negative, got %d", path, f.RawRetentionDays)
 	}
 	return f, nil
 }
@@ -236,18 +215,6 @@ func ValidateProjectDir(dir string) error {
 	default:
 		return fmt.Errorf("checking project directory %s: %w", dir, err)
 	}
-}
-
-// dataHome returns $XDG_DATA_HOME, falling back to ~/.local/share.
-func dataHome() (string, error) {
-	if d := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(d) {
-		return d, nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("finding home directory: %w", err)
-	}
-	return filepath.Join(home, ".local", "share"), nil
 }
 
 // ExpandPath replaces a leading ~ in p with the user's home directory and

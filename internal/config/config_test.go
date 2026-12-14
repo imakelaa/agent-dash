@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // fakeHome points the home, config, data and cache dirs at a temp directory
@@ -17,7 +16,6 @@ func fakeHome(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home) // Windows
 	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("XDG_DATA_HOME", "")
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache")) // Linux
 	t.Setenv("LocalAppData", filepath.Join(home, "LocalAppData"))
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
@@ -46,34 +44,14 @@ func TestDefaults(t *testing.T) {
 	if cfg.ProjectDir != cwd {
 		t.Errorf("ProjectDir = %q, want %q", cfg.ProjectDir, cwd)
 	}
-	if want := filepath.Join(home, ".local", "share", "agent-dash", "agent-dash.db"); cfg.DBPath != want {
-		t.Errorf("DBPath = %q, want %q", cfg.DBPath, want)
-	}
 	if !strings.HasPrefix(cfg.LogPath, home) || filepath.Base(cfg.LogPath) != "agent-dash.log" {
 		t.Errorf("LogPath = %q, want agent-dash.log under %q", cfg.LogPath, home)
 	}
 	if cfg.IdleAfter != DefaultIdleAfter {
 		t.Errorf("IdleAfter = %v, want %v", cfg.IdleAfter, DefaultIdleAfter)
 	}
-	if cfg.RawRetention != DefaultRawRetention {
-		t.Errorf("RawRetention = %v, want %v", cfg.RawRetention, DefaultRawRetention)
-	}
 	if cfg.DebugEvents {
 		t.Error("DebugEvents = true, want false")
-	}
-}
-
-func TestDefaultsXDGDataHome(t *testing.T) {
-	home := fakeHome(t)
-	data := filepath.Join(home, "data")
-	t.Setenv("XDG_DATA_HOME", data)
-
-	cfg, err := Defaults()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := filepath.Join(data, "agent-dash", "agent-dash.db"); cfg.DBPath != want {
-		t.Errorf("DBPath = %q, want %q", cfg.DBPath, want)
 	}
 }
 
@@ -82,7 +60,6 @@ func TestNormalize(t *testing.T) {
 	cfg := Config{
 		LocalCodingAgentDir: "~/.claude",
 		ProjectDir:          "rel",
-		DBPath:              "~/db/x.db",
 	}
 	if err := cfg.Normalize(); err != nil {
 		t.Fatal(err)
@@ -92,9 +69,6 @@ func TestNormalize(t *testing.T) {
 	}
 	if !filepath.IsAbs(cfg.ProjectDir) {
 		t.Errorf("ProjectDir = %q, want absolute", cfg.ProjectDir)
-	}
-	if want := filepath.Join(home, "db", "x.db"); cfg.DBPath != want {
-		t.Errorf("DBPath = %q, want %q", cfg.DBPath, want)
 	}
 	if cfg.LogPath != "" {
 		t.Errorf("LogPath = %q, want it left empty", cfg.LogPath)
@@ -128,7 +102,7 @@ func TestFilePath(t *testing.T) {
 
 func TestSaveLoadRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "config.toml")
-	want := File{LocalCodingAgentDir: filepath.FromSlash("/agents/home"), RawRetentionDays: 7}
+	want := File{LocalCodingAgentDir: filepath.FromSlash("/agents/home")}
 
 	if err := Save(path, want); err != nil {
 		t.Fatalf("Save() error = %v", err)
@@ -169,32 +143,8 @@ func TestLoadMalformed(t *testing.T) {
 	}
 }
 
-func TestLoadNegativeRetention(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := os.WriteFile(path, []byte("raw_retention_days = -1\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Load(path); err == nil {
-		t.Error("Load() error = nil, want error for negative raw_retention_days")
-	}
-}
-
-func TestSaveOmitsUnsetRetention(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := Save(path, File{LocalCodingAgentDir: "/a"}); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(data), "raw_retention_days") {
-		t.Errorf("config file %q should omit unset raw_retention_days", data)
-	}
-}
-
 func TestFileApply(t *testing.T) {
-	base := Config{LocalCodingAgentDir: "/old", RawRetention: DefaultRawRetention}
+	base := Config{LocalCodingAgentDir: "/old", IdleAfter: DefaultIdleAfter}
 
 	// Zero-valued fields leave the config alone.
 	cfg := base
@@ -204,12 +154,9 @@ func TestFileApply(t *testing.T) {
 	}
 
 	cfg = base
-	File{LocalCodingAgentDir: "/new", RawRetentionDays: 7}.Apply(&cfg)
+	File{LocalCodingAgentDir: "/new"}.Apply(&cfg)
 	if cfg.LocalCodingAgentDir != "/new" {
 		t.Errorf("LocalCodingAgentDir = %q, want /new", cfg.LocalCodingAgentDir)
-	}
-	if want := 7 * 24 * time.Hour; cfg.RawRetention != want {
-		t.Errorf("RawRetention = %v, want %v", cfg.RawRetention, want)
 	}
 }
 
