@@ -1,0 +1,69 @@
+name: Edge
+
+# After CI passes on a push to main, rebuild the rolling "edge" prerelease:
+# one GitHub Release whose tag follows main and whose binaries are replaced
+# on every run. It is never marked "Latest" and never touches Homebrew.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer run supersedes a queued one, but a running upload is never cut off.
+concurrency:
+  group: edge
+  cancel-in-progress: false
+
+jobs:
+  edge:
+    # Only pushes to main that passed CI (not PRs, not failed runs).
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # move the edge tag and replace release assets
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }} # the commit CI tested
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # Base the edge version on the newest v* tag, ignoring the "edge" tag
+      # itself (not a version). Before the first release this is v0.0.0.
+      - name: Find latest release tag
+        run: |
+          tag=$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || echo v0.0.0)
+          echo "GORELEASER_CURRENT_TAG=$tag" >> "$GITHUB_ENV"
+
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --snapshot --clean
+
+      - name: Move the edge tag to this commit
+        run: git push --force origin "$SHA:refs/tags/edge"
+
+      - name: Publish the edge release
+        run: |
+          notes="Development build of \`main\` at ${SHA:0:7}, built $(date -u +%Y-%m-%d).
+          Unstable: may break at any time. For the stable version see the latest release."
+          if gh release view edge >/dev/null 2>&1; then
+            gh release edit edge --prerelease --title "Edge (latest main)" --notes "$notes"
+          else
+            gh release create edge --prerelease --latest=false --verify-tag \
+              --title "Edge (latest main)" --notes "$notes"
+          fi
+          gh release upload edge dist/*.tar.gz dist/checksums.txt --clobber

@@ -14,8 +14,9 @@ type worktree struct {
 }
 
 // mainRoot returns the main repository root for dir, so a subfolder or a
-// linked worktree resolves to the same project. It returns dir unchanged
-// when git is unavailable or dir is not inside a repository.
+// linked worktree resolves to the same project. When git is unavailable or
+// dir is not inside a repository it returns dir with symlinks resolved, as
+// git would: Claude Code names transcript folders after the real path.
 func mainRoot(ctx context.Context, dir string) string {
 	// --git-common-dir is shared by every worktree: for a normal repo it
 	// is <root>/.git, and its parent is the main root.
@@ -29,7 +30,7 @@ func mainRoot(ctx context.Context, dir string) string {
 	if out, err := git(ctx, dir, "rev-parse", "--show-toplevel"); err == nil {
 		return filepath.Clean(out)
 	}
-	return dir
+	return canonical(dir)
 }
 
 // worktrees lists every worktree of the repository at root, including ones

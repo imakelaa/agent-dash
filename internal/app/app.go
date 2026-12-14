@@ -31,7 +31,7 @@ import (
 )
 
 // Version is the program version printed by --version. The main package
-// sets it from its build-time version string.
+// sets it with ResolveVersion.
 var Version = "dev"
 
 // Exit codes returned by Run.
@@ -165,7 +165,6 @@ func readLine(r io.Reader) (string, error) {
 // dashFlags holds the run flags' parsed values.
 type dashFlags struct {
 	projectDir  string
-	dbPath      string
 	idleAfter   time.Duration
 	debugEvents bool
 	version     bool
@@ -178,7 +177,6 @@ func (c *cli) runDash(ctx context.Context, args []string) int {
 	fs := flag.NewFlagSet("agent-dash", flag.ContinueOnError)
 	fs.SetOutput(c.stderr)
 	fs.StringVar(&fl.projectDir, "project-dir", "", "project to monitor (default: current directory)")
-	fs.StringVar(&fl.dbPath, "db", "", "SQLite history location (default: ~/.local/share/agent-dash/agent-dash.db)")
 	fs.DurationVar(&fl.idleAfter, "idle-after", config.DefaultIdleAfter, "inactivity before an agent shows as idle")
 	fs.BoolVar(&fl.debugEvents, "debug-events", false, "print normalized events to stderr instead of the TUI")
 	fs.BoolVar(&fl.version, "version", false, "print version and exit")
@@ -255,6 +253,9 @@ func (c *cli) resolveConfig(fs *flag.FlagSet, fl dashFlags) (config.Config, erro
 	if err := cfg.Normalize(); err != nil {
 		return config.Config{}, err
 	}
+	if err := config.ValidateProjectDir(cfg.ProjectDir); err != nil {
+		return config.Config{}, err
+	}
 	// The saved agent home may have moved or been deleted since init.
 	if err := config.ValidateAgentHome(cfg.LocalCodingAgentDir); err != nil {
 		return config.Config{}, err
@@ -270,8 +271,6 @@ func applyFlags(cfg *config.Config, fs *flag.FlagSet, fl dashFlags) {
 		switch f.Name {
 		case "project-dir":
 			cfg.ProjectDir = fl.projectDir
-		case "db":
-			cfg.DBPath = fl.dbPath
 		case "idle-after":
 			cfg.IdleAfter = fl.idleAfter
 		case "debug-events":

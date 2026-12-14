@@ -6,7 +6,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 
 export CGO_ENABLED := 0
 
-PLATFORMS := darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64
+PLATFORMS := darwin/arm64 darwin/amd64 linux/amd64 linux/arm64
 
 # Extra arguments for `make run`, e.g. make run ARGS="--project-dir ../repo".
 ARGS ?=
