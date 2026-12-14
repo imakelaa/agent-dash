@@ -37,9 +37,9 @@ snapshot:
 checksum:
   name_template: checksums.txt
 
-# Release notes come from CHANGELOG.md, not from commit messages.
-changelog:
-  disable: true
+# Release notes come from CHANGELOG.md: release.yml passes the entry with
+# --release-notes, which replaces the changelog generated from commits.
+# Don't set changelog.disable: it also drops --release-notes.
 
 release:
   # Tags like v0.1.0-rc.1 become GitHub prereleases.
@@ -50,7 +50,8 @@ homebrew_casks:
     repository:
       owner: imakelaa
       name: homebrew-tap
-      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+      # Only read when publishing, so snapshot builds work without it.
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     directory: Casks
     homepage: https://github.com/imakelaa/agent-dash
     description: Terminal dashboard for monitoring coding agents
